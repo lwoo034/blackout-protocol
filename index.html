@@ -2478,6 +2478,12 @@ function voiceHTML(){if(!net.up)return'';if(!net.peer)return'<p><small>Voice cha
     :`<p><button onclick="voiceOn()">Turn on voice chat</button> <small>Talk to the other players straight from the browser; it will ask for the microphone. You hear anyone who has theirs on even if yours is off.</small></p>`;}
 function vcHud(){return vc.on?`<span style="color:${vcLive()?'#ff4f4f':'#7aa'}">${vcLive()?'MIC LIVE':touchUI?'mic muted':'mic muted · hold \\'}</span> &nbsp; `:'';}
 showTitle();requestAnimationFrame(frame);
+
+// keep the menu where it was scrolled to when a click redraws the same screen
+(function(){const o=document.getElementById('overlay');let key='',st=0;
+  o.addEventListener('scroll',e=>{const c=e.target.classList;if(c&&(c.contains('panel')||c.contains('tpanel')))st=e.target.scrollTop;},true);
+  new MutationObserver(()=>{const p=o.querySelector('.panel,.tpanel');if(!p)return;const h=p.querySelector('h1');const k=p.className+'|'+(h?h.textContent:'');
+    if(k===key)p.scrollTop=st;else{key=k;st=0;}}).observe(o,{childList:true});})();
 </script>
 </body>
 </html>
