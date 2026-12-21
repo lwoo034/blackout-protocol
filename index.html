@@ -26,6 +26,7 @@
   #mini{position:absolute;right:14px;bottom:14px;border:1px solid #1d5f73;pointer-events:auto;background:#05060a;cursor:pointer}
   #help{position:absolute;right:14px;bottom:172px;background:rgba(5,10,18,.6);padding:4px 6px;font-size:11px;color:#6a8a94;text-align:right;line-height:1.5}
   #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(8,14,26,.92),rgba(2,3,6,.98))}
+  .hostview *{pointer-events:none}
   .panel{width:min(980px,94vw);max-height:94vh;overflow:auto;border:1px solid #1d5f73;background:#070b13;padding:20px 26px;box-shadow:0 0 40px #4de8ff22}
   h1{margin:0;font-size:34px;letter-spacing:6px;color:#4de8ff;text-shadow:0 0 14px #4de8ff88}
   h1 em{color:#ff4fd8;font-style:normal;text-shadow:0 0 14px #ff4fd888}
@@ -1643,6 +1644,7 @@ function showBrief(){
   if(inviteRoom&&!net.role){const r=inviteRoom;inviteRoom='';setTimeout(()=>roomJoin(r),50);}
   state='brief';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';o.classList.remove('title');
   if(selD<0||!canHit(selD)){selD=save.city.findIndex(d=>d.attack);if(selD<0)selD=save.city.findIndex((d,i)=>canHit(i));}
+  if(net.role==='guest'&&net.up&&net.hb&&!net.mine){o.innerHTML=`<div class="panel"><h1>BLACKOUT <em>PROTOCOL</em></h1><p style="color:#4de8ff;border-left:3px solid #4de8ff;padding:4px 10px">You are looking at the <b>host's campaign</b>, live. The host makes the choices here, so tell them what you want. <button onclick="net.mine=1;showBrief()">Show my own campaign</button></p><div id="netbox">${netHTML()}</div><div class="hostview">${net.hb}</div><button class="big no">WAITING FOR THE HOST</button></div>`;return;}
   const won=save.city.every(d=>d.owner===YOU),D=DIFF[save.diff];
   const cards=save.city.map((d,i)=>{const mine=d.owner===YOU,hit=canHit(i),col=mine?'#3ddc84':OCOL[d.owner];
     return`<div class="dist ${hit?'hit':''} ${i===selD?'pick':''} ${d.attack?'atk':''}" style="border-color:${col}" ${hit?`onclick="pickD(${i})"`:''}>
@@ -1682,7 +1684,7 @@ function showBrief(){
     ${raidHTML()}${cityMap()}
     <div class="city">${cards}</div>
     ${brief}${storyHTML()}
-    ${netHTML()}
+    <div id="netbox">${netHTML()}</div>
     ${rivalHTML()}<h2>SAFEHOUSE</h2>${baseHTML()}
     <h2>BLACK MARKET</h2>${marketHTML()}
     <h2>SQUAD AND ARMOURY</h2>
@@ -1704,7 +1706,15 @@ function showBrief(){
     <b style="color:#ff6b6b">Operatives:</b> each firm has two named elites. One that kills an agent or escapes wounded comes back a level stronger. Kill one and you keep their weapon.</p>
     <p><small>Known operatives: ${save.ops.filter(o=>o.alive).map(opLine).join('; ')||'none left alive'}</small></p></details>
     ${net.role==='guest'&&net.up?'<button class="big no">WAITING FOR THE HOST</button>':`<button class="big ${ok?'':'no'}" onclick="deploy()">${squadAlive()?'DEPLOY':'RECRUIT FIRST'}</button>`} <button onclick="wipe()" style="float:right;margin-top:18px">Reset campaign</button></div>`;
+  if(net.role==='guest'&&net.up&&net.hb){const h=o.querySelector('h1');if(h)h.insertAdjacentHTML('afterend','<p style="color:#4de8ff;border-left:3px solid #4de8ff;padding:4px 10px">This is your own campaign. <button onclick="net.mine=0;showBrief()">Show the host\'s campaign</button></p>');}
+  briefShare();
 }
+// guests see the host's city screen between contracts (view only)
+function briefShare(){if(net.role!=='host'||!net.peers.length)return;const src=document.querySelector('#overlay .panel');if(!src)return;const c=src.cloneNode(true);
+  c.querySelectorAll('#netbox,details,h1,button.big,script').forEach(e=>e.remove());c.querySelectorAll('button').forEach(b=>{if(/Reset campaign/.test(b.textContent))b.remove();else if(/^(DAILY CONTRACT|ENDLESS RUN|SETTINGS)/.test(b.textContent)){const q=b.closest('p');(q&&q!==c?q:b).remove();}});
+  c.querySelectorAll('*').forEach(e=>{for(const a of [...e.attributes])if(a.name.startsWith('on'))e.removeAttribute(a.name);if(e.id)e.removeAttribute('id');});
+  src.querySelectorAll('canvas').forEach((cv,i)=>{const t=c.querySelectorAll('canvas')[i];if(t){try{const im=document.createElement('img');im.src=cv.toDataURL('image/jpeg',.7);im.style.cssText=cv.style.cssText;im.width=cv.clientWidth||cv.width;t.replaceWith(im);}catch(e){t.remove();}}});
+  const h=c.innerHTML;if(h===net.hbK)return;net.hbK=h;netSend({t:'brief',html:h});}
 function pickD(i){if(canHit(i)){selD=i;showBrief();}}
 function setDiff(k){save.diff=k;persist();showBrief();}
 function buyW(i,k){const a=save.agents[i],w=WEAPONS[k];if(!a)return;if(!a.owned.includes(k)){if(save.credits<w.cost)return;save.credits-=w.cost;a.owned.push(k);}a.weapon=k;persist();showBrief();}
@@ -2164,12 +2174,12 @@ async function netAccept(code){try{await net.pend.pc.setRemoteDescription(ndec(c
 function hostRoster(){net.up=net.peers.length>0;net.np=net.peers.length+1;if((net.vs||0)>=net.np)net.vs=0;const key=net.np+':'+(net.vs||0);if(net.ownK!==key||!net.own){net.ownK=key;net.own=ownDef();}
   net.peers.forEach((q,i)=>netSend({t:'you',slot:i+1,np:net.np,own:net.own,vs:net.vs||0,vp:[net.peer?net.peer.id:null].concat(net.peers.map(p=>p.pid||null)),ag:save.agents.map((a,j)=>a?a.name+' '+CLASSES[j].cls:null)},q));vcSync();}
 function hostWire(q,dc){q.dc=dc;q.pc.onconnectionstatechange=()=>{if(q.pc.connectionState==='failed'||q.pc.connectionState==='closed')dc.onclose();};
-  dc.onopen=()=>{q.up=true;q.seen=Date.now();if(net.pend===q){net.pend=null;net.code='';}net.peers.push(q);hostRoster();net.note='';netUI();if(state==='play'&&G&&!G.done)netInit(q);};
+  dc.onopen=()=>{q.up=true;q.seen=Date.now();if(net.pend===q){net.pend=null;net.code='';}net.peers.push(q);hostRoster();net.note='';net.hbK='';netUI();if(state==='play'&&G&&!G.done)netInit(q);};
   dc.onclose=()=>{const i=net.peers.indexOf(q);if(i<0)return;net.peers.splice(i,1);hostRoster();net.note='A player disconnected.';if(G&&state==='play')say('A player disconnected.');netUI();};
   dc.onmessage=e=>{q.seen=Date.now();try{const m=unchunk(e.data),sl=net.peers.indexOf(q)+1;if(m&&m.t==='c'&&sl)netExec(m.m,sl);else if(m&&m.t==='pick'&&sl)netPick(m.i|0,sl);}catch(err){console.error('net',err);}};}
 function netWire(dc){net.dc=dc;dc.onopen=()=>{net.up=true;net.seen=Date.now();net.note='';netUI();};
   dc.onclose=()=>{if(net.dc!==dc)return;net.dc=null;net.up=false;net.role=null;net.code='';{const again=lastRoom&&rejoinN<3;guestOut(again?'Connection lost. Rejoining room '+lastRoom+'…':'The host disconnected.');if(again){rejoinN++;const r=lastRoom;setTimeout(()=>{if(!net.role&&lastRoom===r)roomJoin(r,true);},2500);}}};
-  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];net.vp=m.vp||[];vcSync();rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
+  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='brief'){net.hb=String(m.html||'');if(state==='brief')showBrief();}else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];net.vp=m.vp||[];vcSync();rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
 // small pieces: the room service refuses any single message over about 16 KB
 function dcSend(dc,s){const C=9000;try{if(s.length<C){dc.send(s);return;}const id=(Math.random()*1e9|0).toString(36),n=Math.ceil(s.length/C);for(let i=0;i<n;i++)dc.send('#'+id+':'+i+':'+n+':'+s.substr(i*C,C));}catch(e){}}
 function netSend(o,peer){if(!net.role)return;const s=JSON.stringify(o);if(net.role==='host'){for(const q of peer?[peer]:net.peers)if(q.up)dcSend(q.dc,s);}else if(net.up)dcSend(net.dc,s);}
@@ -2234,7 +2244,7 @@ function guestTick(dt){if(vsMe()&&G.seen&&!G.seenAll){G.seen.fill(1);G.seenAll=1
   if(G.lights){for(const l of G.lights)l.life-=dt;G.lights=G.lights.filter(l=>l.life>0);}for(const n of G.nades)n.t+=dt*spd;}
 function guestBack(){if(realSave){save=realSave;realSave=null;}}
 function guestEnd(html,m){guestBack();let got='Your own campaign is untouched.';if(m&&(m.share||m.mod)){save.credits+=m.share||0;if(m.mod)save.mods.push(m.mod);persist();got='Your cut, paid into your own campaign: +'+(m.share||0)+' cr'+(m.mod?' and a weapon mod ('+WMODS[m.mod][0].toLowerCase()+') for your armoury.':'.');}state='result';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';o.innerHTML=html.replace(/<button onclick="initAudio\(\);daily\(\)">Try again<\/button>/,'')+'';const p=o.querySelector('.panel');if(p)p.insertAdjacentHTML('afterbegin','<p style="color:#4de8ff">Co-op result from the host\'s campaign. '+got+'</p>');}
-function guestOut(msg){guestBack();net.note=msg;G=null;showBrief();}
+function guestOut(msg){guestBack();net.hb='';net.mine=0;net.note=msg;G=null;showBrief();}
 function netHTML(){const ta='width:100%;box-sizing:border-box;height:54px;background:#0c1a24;color:#bfe;border:1px solid #1d5f73;font:11px Consolas,monospace;padding:4px';let h='<h2>CO-OP · UP TO FOUR PLAYERS OVER THE INTERNET</h2>';
   const offer=`<p>1. Send this code to the ${net.peers.length?'next':'other'} player (each player needs their own code):<br><textarea readonly onclick="this.select()" style="${ta}">${net.code}</textarea><br>2. Paste the reply code they send back:<br><textarea id="ncode" style="${ta}"></textarea><br><button onclick="netAccept($('ncode').value)">Connect</button> <button onclick="netCancel()">Cancel</button></p>`;
   const rm=net.room?`<p>Room code: <b style="font-size:20px;letter-spacing:4px;color:#ffc857">${net.room}</b> <small>Tell the others to type this under Join room. Up to three can join.</small></p>`:'';
