@@ -93,7 +93,7 @@
     <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> agent abilities (or click them on the cards)<br>
     <kbd>G</kbd> grenade at cursor &nbsp; <kbd>0</kbd> grenade type &nbsp; hold <kbd>,</kbd> <kbd>.</kbd> turn view &nbsp; <kbd>;</kbd> take high ground &nbsp; <kbd>/</kbd> ping &nbsp; <kbd>[</kbd> formation &nbsp; <kbd>Shift</kbd>+<kbd>1-4</kbd> quick calls &nbsp; <kbd>]</kbd> crouch &nbsp; <kbd>H</kbd> medkit &nbsp; <kbd>Q</kbd> override machine<br>
     <kbd>R</kbd> stim &nbsp; <kbd>J</kbd> hold fire / takedowns &nbsp; <kbd>B</kbd> drag body &nbsp; <kbd>Y</kbd> sway &nbsp; <kbd>U</kbd> overdrive &nbsp; <kbd>I</kbd> overwatch &nbsp; <kbd>5-9</kbd> gadgets<br>
-    <kbd>Shift</kbd>+click or key: queue the order &nbsp; <kbd>Enter</kbd> go &nbsp; <kbd>Backspace</kbd> clear<br>
+    <kbd>Shift</kbd>+click or key: queue the order &nbsp; <kbd>Enter</kbd> go &nbsp; <kbd>Backspace</kbd> clear &nbsp; <kbd>'</kbd> plan mode: hold every order, press again and all go at once<br>
     <kbd>WASD</kbd> pan &nbsp; wheel zoom &nbsp; <kbd>Space</kbd> centre &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>T</kbd> slow-mo &nbsp; <kbd>-</kbd> <kbd>=</kbd> game speed &nbsp; <kbd>O</kbd> 2x &nbsp; <kbd>K</kbd> auto-pause &nbsp; <kbd>L</kbd> effects &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>N</kbd> music
   </div>
   <canvas id="mini" width="144" height="144"></canvas>
@@ -325,6 +325,17 @@ function genMap(){
     const x0=xs[i]+2,x1=xs[i+1]-1,y0=ys[j]+2,y1=ys[j+1]-1,w=x1-x0+1,h=y1-y0+1;
     if(R()<.15){for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)g[y][x].t=2;continue;}
     const hue=pick([195,215,235,265,290,320,175]);
+    // a building you can walk into: two rooms joined by a doorway, a door at each end, and a roof that lifts while you are inside
+    if(Math.max(w,h)>=6&&Math.min(w,h)>=5&&rooms.filter(r=>r.roof).length<2&&R()<.5){
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const c=g[y][x],wall=x===x0||x===x1||y===y0||y===y1;c.edge=false;c.hue=hue;c.t=wall?1:2;c.h=1;if(!wall){c.in=true;c.roof=true;}}
+      let cx,cy;
+      if(w>=h){const pc=ri(x0+2,x1-2),gy=ri(y0+1,y1-1);for(let y=y0+1;y<y1;y++)if(y!==gy){const c=g[y][pc];c.t=1;c.in=false;c.roof=false;}
+        const big=pc-x0-1>=x1-pc-1,a=big?x0+1:pc+1,b=big?pc-1:x1-1;cx=(a+b+1)/2;cy=(y0+y1+1)/2;
+        for(const dx of[x0,x1]){const dy=ri(y0+1,y1-1);g[dy][dx].t=2;g[dy][dx].in=true;}}
+      else{const pc=ri(y0+2,y1-2),gx=ri(x0+1,x1-1);for(let x=x0+1;x<x1;x++)if(x!==gx){const c=g[pc][x];c.t=1;c.in=false;c.roof=false;}
+        const big=pc-y0-1>=y1-pc-1,a=big?y0+1:pc+1,b=big?pc-1:y1-1;cy=(a+b+1)/2;cx=(x0+x1+1)/2;
+        for(const dy of[y0,y1]){const dx=ri(x0+1,x1-1);g[dy][dx].t=2;g[dy][dx].in=true;}}
+      rooms.push({x0,y0,x1,y1,cx,cy,roof:true,ra:1});continue;}
     // a walled compound: low walls, a floor you can walk on, one door
     if(w>=5&&h>=5&&rooms.length<3&&R()<.35){
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const c=g[y][x],wall=x===x0||x===x1||y===y0||y===y1;c.edge=false;c.hue=hue;c.t=wall?1:2;c.h=1;if(!wall)c.in=true;}
@@ -452,7 +463,7 @@ function coverOf(t,from){
     if(cd<(car?1.5:1.1)&&cd>0&&(cx*dx+cy*dy)/(cd*d)>.4)return c;}
   return null;
 }
-function heat(a){if(G.dark>0)a*=.3;if(G.noPanel&&a>0)a*=.5;if(G.storm&&a>0)a*=.6;G.heat=Math.min(100,G.heat+a);}
+function heat(a){if(G.dark>0)a*=.3;if(a>0&&mut('heat'))a*=2;if(G.noPanel&&a>0)a*=.5;if(G.storm&&a>0)a*=.6;G.heat=Math.min(100,G.heat+a);}
 function respond(lv,quiet){
   const l=agents()[0];if(!l)return;const m=curLvl,D=DIFF[save.diff],at={x:l.x,y:l.y};if(!quiet)chat('heat'+lv);
   const send=(kind,p)=>{const e=spawnEnemy(kind,p,m);e.reinf=true;e.alert=true;e.calm=45;e.last=at;return e;};
@@ -505,10 +516,10 @@ function aiFly(u,dt){
 }
 function startMission(){
   const m=curLvl,type=pending.type,D=DIFF[save.diff],n=c=>Math.round(c*D.n);
-  G={units:[],tracers:[],fx:[],nades:[],rockets:[],parts:[],marks:[],corpses:[],wrecks:[],scorch:[],time:0,type,phase:'main',term:null,prog:0,alarm:0,hackCd:0,shake:0,heat:0,heatLv:0,heatWave:45,dark:0,flashT:0,downed:[],drops:[],deployed:[],smokes:[],darkS:[],lampL:[],swayCd:0,bolt:0,boltT:8,opKills:[],opsDead:[],chat:[],chatCd:{},trail:{},trT:0,kp:[],dp:[],did:{},tut:null,
+  G={units:[],tracers:[],fx:[],nades:[],rockets:[],parts:[],marks:[],corpses:[],wrecks:[],scorch:[],cas:[],pools:[],time:0,type,phase:'main',term:null,prog:0,alarm:0,hackCd:0,shake:0,heat:0,heatLv:0,heatWave:45,dark:0,flashT:0,downed:[],drops:[],deployed:[],smokes:[],darkS:[],lampL:[],swayCd:0,bolt:0,boltT:8,opKills:[],opsDead:[],chat:[],chatCd:{},trail:{},trT:0,kp:[],dp:[],did:{},tut:null,
      stats:{kills:0,civ:0,down:0,dark:false},msg:'',msgT:0,done:false};
   Object.assign(G,genMap());
-  G.start={x:G.xs[0]+1,y:G.ys[0]+1};
+  {const e=(pending.plan&&pending.plan.entry)|0,X=G.xs,Y=G.ys;G.start={x:X[e&1?X.length-1:0]+1,y:Y[e&2?Y.length-1:0]+1};}
   // gantries: raised firing positions anyone can walk up onto
   // compounds get a door that hides the inside until someone opens it, and two firing windows
   G.doors=[];for(const r of G.rooms){const wl=[];for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){const edge=x===r.x0||x===r.x1||y===r.y0||y===r.y1,corner=(x===r.x0||x===r.x1)&&(y===r.y0||y===r.y1),c=G.grid[y][x];
@@ -524,7 +535,7 @@ function startMission(){
       if(blk.length<3||!blk.some(([bx,by])=>G.grid[by][bx].edge))continue;
       blk.forEach(([bx,by],k)=>{const c=G.grid[by][bx];c.t=2;c.hi=true;c.deck=true;G.plats.push({x:bx,y:by,deck:k>0});});made++;}
     if(made)paintMap(G.grid,G.xs,G.ys);}
-  save.agents.forEach((a,i)=>{if(a){G.deployed.push(i);G.units.push(mkAgent(i,G.start.x-.5+(i%2)*.9,G.start.y-.5+(i>>1)*.9));}});
+  {let dn=0;save.agents.forEach((a,i)=>{if(a&&!(mut('duo')&&dn>=2)){dn++;G.deployed.push(i);G.units.push(mkAgent(i,G.start.x-.5+(i%2)*.9,G.start.y-.5+(i>>1)*.9));}});}
   const mods=pending.mods||[],curfew=mods.includes('curfew');G.rain=mods.includes('rain');G.side=pending.side;
   for(let i=0;i<Math.max(3,n((4+2*m)*(curfew?1.3:1)));i++)spawnEnemy('guard',farSpot(G.start,10),m);
   for(let i=0;i<n(Math.floor(m/2));i++)spawnEnemy('heavy',farSpot(G.start,12),m);
@@ -564,6 +575,8 @@ function startMission(){
   // compounds hold two guards and a weapon cache
   for(const r of G.rooms){if(Math.hypot(r.cx-G.start.x,r.cy-G.start.y)<8)continue;
     for(let i=0;i<2;i++){const e=spawnEnemy(i&&m>=3?'heavy':'guard',{x:r.x0+1.5+i*(r.x1-r.x0-2),y:r.y0+1.5+i*(r.y1-r.y0-2)},m);e.route=null;}
+    if(r.roof)for(let k=0;k<4;k++){const x=ri(r.x0+1,r.x1-1),y=ri(r.y0+1,r.y1-1);if(G.grid[y][x].t!==2||Math.hypot(x+.5-r.cx,y+.5-r.cy)<1.2)continue;
+      if(k<3)G.units.push(mkUnit({team:3,kind:'crate',static:true,passive:true,x:x+.5,y:y+.5,hp:110,maxhp:110,speed:0,w:null}));else{const e=spawnEnemy('guard',{x:x+.5,y:y+.5},m);e.route=null;}}
     G.drops.push({x:r.cx+.6,y:r.cy,key:pick(['rifle','lance','rocket','minigun','rail','flamer'])});G.drops.push({x:r.cx-.6,y:r.cy+.4,key:'loot',val:250});G.drops.push({x:r.cx,y:r.cy-.7,key:'nade'});if(R()<.5)G.drops.push({x:r.cx+.5,y:r.cy+.8,key:'mod'});}
   if(!pending.daily)for(let i=0;i<2;i++){const p=farSpot(G.start,14);G.drops.push({x:p.x,y:p.y,key:'loot',val:150});}
   if(mods.includes('lockdown'))G.heat=30;
@@ -590,25 +603,41 @@ function startMission(){
     if(k==='ride')G.job={k};
     else{G.job={k,x:sp.x,y:sp.y,p:0};reveal(sp.x,sp.y,2);
       if(k==='cell'){const u=mkUnit({team:2,kind:'civ',static:true,passive:true,x:sp.x,y:sp.y,hp:60,maxhp:60,speed:1.4,w:null,home:{x:sp.x,y:sp.y},col:'#ffe08a'});u.prisoner=true;G.units.push(u);}}}
-  chat('start');if(!save.tutDone&&!pending.daily){G.tut=0;tutStep();}
+  missionSetup();chat('start');if(!save.tutDone&&!pending.daily&&!pending.raid){G.tut=0;tutStep();}
 }
 function say(t){G.msg=t;G.msgT=5;}
+// extraction is a stand: the pickup takes time to arrive and the district throws what it has left at the zone
+function lzTick(dt){
+  if(G.lz==null){const on=curLvl>=2&&G.tut==null&&!G.betray&&pending&&!pending.raid;G.lzOn=on?1:0;G.lz=on?18+2*Math.min(6,curLvl):0;G.lzW=0;if(on){say('Pickup is '+Math.round(G.lz)+' seconds out. Get to the green zone and hold it.');sfx('alarm');}}
+  if(G.lz<=0)return true;
+  G.lz-=dt;
+  if(G.lzW===0||(G.lzW===1&&G.lz<10)){G.lzW++;const n=Math.max(2,Math.round((1.5+curLvl/3)*DIFF[save.diff].n)),o=farSpot(G.start,10,16);
+    for(let i=0;i<n;i++){const e=spawnEnemy(i===0&&curLvl>=5?'heavy':'guard',farSpot(o,0,3),curLvl);e.alert=true;e.calm=40;e.last={x:G.start.x,y:G.start.y};e.reinf=true;}
+    if(G.lzW===2)say('They are making a last push on the landing zone.');}
+  if(G.lz<=0){G.lz=0;sfx('ok');say('Pickup is on the ground. Everyone aboard!');}
+  return false;}
+// the district's commander watches how you fight and answers it within the same contract
+const ADAPT={nade:[3,'spread','They are spreading out and bracing. Your grenades will hurt their soldiers a lot less.'],far:[3,'smoke','They have clocked your long shots. Expect smoke whenever you hit them from range.'],quiet:[2,'wary','Guards are going missing and they know it. They are checking over their shoulders and will spot you faster.'],hack:[2,'hard','They are re-keying their machines. Your override will take longer to recharge.']};
+function hab(k){if(!G||curLvl<2||G.tut!=null||net.role==='guest')return;const H=G.hab||(G.hab={}),A=G.adapt||(G.adapt={}),T=ADAPT[k];H[k]=(H[k]||0)+1;
+  if(H[k]>=T[0]&&!A[T[1]]){A[T[1]]=1;G.chat.push({who:HANDLER,tx:T[2],life:11});if(G.chat.length>3)G.chat.shift();sfx('alarm');}}
+const adp=k=>!!(G.adapt&&G.adapt[k]);
 const RIVC={flash:['flashbangs','wearing visors against your flashbangs'],frag:['frag grenades','in blast plating against your grenades'],fire:['incendiaries','in blast plating against your fire'],emp:['EMP','with an extra hunter since you lean on EMP'],quiet:['silent takedowns','already on alert for your knives']};
 const JOBT={intel:'hold the data terminal 4s to map the next district',cell:'reach the prisoner: a free recruit, or 250 cr',ride:'leave with a seized vehicle in the extraction zone (+300 cr)'};
 function objText(){if(vsMe())return'<b style="color:#ff6b6b">OVERSEER</b> — budget <b>'+Math.floor(G.vsB||0)+'</b><br><small>1 guard 20 · 2 heavy 45 · 3 sniper 40 · 4 rocketeer 55, dropped at your cursor (9+ tiles from any agent)<br>Click the ground: send guards within 14 tiles there (10)'+(G.vsNT>G.time&&G.vsNote?'<br><b style="color:#ffc857">'+G.vsNote+'</b>':'')+'</small>';
-  return objMain()+(G.job?'<br><small style="color:#7df9ff">Optional: '+(G.job.done?'<s>'+JOBT[G.job.k]+'</s> done':JOBT[G.job.k])+'</small>':'')+(SIDES[G.side]?'<br><small style="color:#ffc857">Bonus: '+SIDES[G.side][0]+' (+'+SIDES[G.side][1]+' cr)</small>':'');}
+  return objMain()+(G.sync?'<br><b style="color:#ffc857">PLAN MODE — orders are held. '+(touchUI?'Tap SYNC':"Press '")+' to release them all at once.</b>':'')+offerLine()+(G.job?'<br><small style="color:#7df9ff">Optional: '+(G.job.done?'<s>'+JOBT[G.job.k]+'</s> done':JOBT[G.job.k])+'</small>':'')+(SIDES[G.side]?'<br><small style="color:#ffc857">Bonus: '+SIDES[G.side][0]+' (+'+SIDES[G.side][1]+' cr)</small>':'');}
 function objMain(){
-  if(G.phase==='extract')return'<b>EXTRACT</b> — get every surviving agent back to the green zone.';
+  if(G.phase==='extract')return'<b>EXTRACT</b> — get every surviving agent back to the green zone.'+(G.lz>0?' Pickup lands in <b style="color:#ffc857">'+Math.ceil(G.lz)+'s</b>: hold the zone until then.':G.lzOn?' <b style="color:#3ddc84">The pickup is down: everyone aboard.</b>':'')+(G.truce>0?' <b style="color:#3ddc84">Truce: they will let you walk unless you shoot.</b>':'');
   if(G.type==='purge')return`<b>PURGE</b> — eliminate all hostiles. Remaining: <b>${G.units.filter(u=>u.team===1&&!u.dead&&!u.passive&&!u.reinf).length}</b>`;
   const tm=G.timer>0?`<b>${Math.floor(G.timer/60)}:${String(Math.floor(G.timer%60)).padStart(2,'0')}</b>`:'';
   if(G.type==='sabotage')return`<b>SABOTAGE</b> — destroy the power generators <span style="color:#ff9f43">■</span>, then extract. Remaining: <b>${G.units.filter(u=>u.kind==='gen'&&!u.dead).length}</b>`;
   if(G.type==='rescue')return'<b>RESCUE</b> — reach the captured asset <span style="color:#e0c341">◆</span> and escort them to extraction. They must survive.';
   if(G.type==='intercept')return`<b>INTERCEPT</b> — destroy or override the armoured courier <span style="color:#ff4fd8">◆</span> before it leaves the district. ${tm}`;
+  if(G.type==='holdout'&&pending&&pending.raid)return`<b>SAFEHOUSE RAID</b> — keep the core <span style="color:#4de8ff">■</span> standing until the strike teams give up. ${tm}`;
   if(G.type==='holdout')return`<b>HOLDOUT</b> — keep the uplink relay <span style="color:#4de8ff">■</span> alive until the transfer completes. ${tm}`;
   if(G.type==='assassinate')return'<b>ASSASSINATE</b> — kill the marked executive <span style="color:#ff4fd8">◆</span>, then extract.';
   return`<b>DATA HEIST</b> — hold an agent at the terminal <span style="color:#ff4fd8">▮</span> until the upload finishes. ${Math.floor(G.prog*100)}%`;
 }
-const hostile=(u,v)=>!v.dead&&!v.inCar&&v.team!==2&&v.team!==u.team&&!(v.cloak>0);
+const hostile=(u,v)=>!v.dead&&!v.inCar&&v.team!==2&&v.team!==u.team&&!(v.cloak>0)&&!(G.truce>0&&u.team+v.team===1&&!u.forced);
 const agents=()=>G.units.filter(u=>u.kind==='agent'&&!u.dead);
 const isMech=u=>u.kind==='bot'||u.kind==='turret'||u.veh||u.kind==='gen'||u.kind==='relay'||u.kind==='sub'||u.fly===true||u.team===3||u.kind==='cam'||u.kind==='decoy';
 
@@ -662,9 +691,10 @@ function shoot(u,t){
       if(hit){let dmg=w.dmg*dm;
         // hitting a soldier from behind
         if(u.team===0&&(human(t)||t.elite)){const f=t.aimT>0?t.aim:t.face;let da=Math.atan2(u.y-t.y,u.x-t.x)-f;da=Math.atan2(Math.sin(da),Math.cos(da));
-          if(Math.abs(da)>2.1){dmg*=1.6;od(1.5);if(!(G.time-t.flT<.7)){t.flT=G.time;floatT(t.x,t.y,'FLANK','#ffc857');}}}const cv=onHi(u)?null:coverOf(t,u);if(cv){damage(cv,dmg*.45,u,true);dmg*=.55;}damage(hostOf(t,u),dmg,u);if(w.leech)u.hp=Math.min(u.maxhp,u.hp+dmg*w.leech);if(w.emp&&isMech(t))t.stun=Math.max(t.stun,.7);}else{ex+=(R()-.5)*1.8;ey+=(R()-.5)*1.8;if(R()<.5){sparks(ex,ey,2,'#ffd166',2);if(G.parts.length<500)part({x:ex,y:ey,z:5,vz:16,life:.5,size:1.5,grow:6,col:'#59606e',add:false,a:.45});}}
+          if(Math.abs(da)>2.1){dmg*=1.6;od(1.5);if(!(G.time-t.flT<.7)){t.flT=G.time;floatT(t.x,t.y,'FLANK','#ffc857');}}}const cv=onHi(u)?null:coverOf(t,u);if(cv){damage(cv,dmg*.45,u,true);dmg*=.55;}damage(hostOf(t,u),dmg,u);if(w.leech)u.hp=Math.min(u.maxhp,u.hp+dmg*w.leech);if(w.emp&&isMech(t))t.stun=Math.max(t.stun,.7);}else{ex+=(R()-.5)*1.8;ey+=(R()-.5)*1.8;if(G.cas&&R()<.5&&walkable(ex,ey))G.cas.push([r2(ex),r2(ey),1]);if(R()<.5){sparks(ex,ey,2,'#ffd166',2);if(G.parts.length<500)part({x:ex,y:ey,z:5,vz:16,life:.5,size:1.5,grow:6,col:'#59606e',add:false,a:.45});}}
       tracer(ox,oy,ex,ey,w.col,w.wd,w.snd==='laser'?.09:.07);
     }
+    if(w.snd!=='laser'&&G.cas&&!u.inCar&&!u.fly&&!u.veh){if(G.cas.length>420)G.cas.splice(0,60);G.cas.push([r2(u.x-dy*.3+(R()-.5)*.5),r2(u.y+dx*.3+(R()-.5)*.5),0]);}
     if(u.kind==='agent'&&!u.inCar&&w.snd!=='laser'&&G.parts.length<500)part({x:u.x,y:u.y,z:13,vx:-dy*1.5+(R()-.5),vy:dx*1.5+(R()-.5),vz:50,g:300,life:.45,size:1,col:'#c9a227',add:false});
   }
   sfxAt(w.silent?'thud':w.snd||'shot',u.x,u.y);
@@ -675,9 +705,11 @@ function damage(t,amt,src,quiet){
   if(t.dead||t.inCar)return;if(t.shield>0)amt*=.2;if(t.kind==='agent'&&G.odT>0)amt*=.5;
   // a shield trooper stops almost everything that comes from the front
   if(t.kind==='shield'&&src&&!quiet&&!(t.stun>0)&&!(src.w&&src.w.type==='rail')){const f=t.aimT>0?t.aim:t.face;let da=Math.atan2(src.y-t.y,src.x-t.x)-f;da=Math.atan2(Math.sin(da),Math.cos(da));
-    if(Math.abs(da)<1.15){amt*=.12;sparks(t.x,t.y,2,'#9fd8ff');if(src.team===0&&!(G.time-t.blT<2.5)){t.blT=G.time;floatT(t.x,t.y,'BLOCKED','#9fd8ff');}}}t.hp-=amt;t.flash=.1;if(src){t.lastSrc=src;t.hurtT=3;}
+    if(Math.abs(da)<1.15){amt*=.12;sparks(t.x,t.y,2,'#9fd8ff');if(src.team===0&&!(G.time-t.blT<2.5)){t.blT=G.time;floatT(t.x,t.y,'BLOCKED','#9fd8ff');}}}t.hp-=amt;t.flash=.1;if(amt>4&&src&&!quiet){t.stag=.2;t.stagA=Math.atan2(t.y-src.y,t.x-src.x);}if(src){t.lastSrc=src;t.hurtT=3;}
   if(!quiet||R()<.3){if(isMech(t))sparks(t.x,t.y,3,'#ffcf6b');else blood(t.x,t.y,3);}
   if(foe(t)){t.alert=true;t.calm=9;if(src)t.last={x:src.x,y:src.y};}
+  if(adp('smoke')&&t.hp>0&&foe(t)&&human(t)&&src&&src.team===0&&dist(src,t)>7&&!(G.smkCd>G.time)){G.smkCd=G.time+7;G.smokes.push({x:t.x,y:t.y,r:2.2,t:7});floatT(t.x,t.y,'SMOKE','#c8d6e5');}
+  if(G.truce>0&&t.team===1&&src&&src.team===0){G.truce=0;say('You fired first. The truce is off.');sfx('alarm');}
   if(t.hp<=0)kill(t);
 }
 function exitCar(u){
@@ -691,9 +723,9 @@ function kill(t){
   if(t.veh){const ps=t.pass.slice();ps.forEach(exitCar);G.wrecks.push({wreck:true,x:t.x,y:t.y,face:t.face,kind:t.kind,smoke:8});
     explode(t.x,t.y,2.1,60,null,ps);ps.forEach(p=>damage(p,35,null));}
   else{if(t.fly)explode(t.x,t.y,1.8,40,null);G.corpses.push({x:t.x,y:t.y,mech:isMech(t),a:R()*3,body:foe(t)&&!isMech(t),born:G.time,col:t.kind==='civ'?t.col:t.team===4?'#1f9c8f':UCOL[t.kind]});
-    if(isMech(t)){sparks(t.x,t.y,14,'#ffb347');smoke(t.x,t.y,8,4);}else blood(t.x,t.y,10);}
+    if(isMech(t)){sparks(t.x,t.y,14,'#ffb347');smoke(t.x,t.y,8,4);}else blood(t.x,t.y,10);if(G.pools&&G.pools.length<90&&t.team!==3)G.pools.push({x:r2(t.x),y:r2(t.y),r:r2(.24+R()*.2),o:isMech(t)?1:0});}
   if(t.pay){G.bounty=(G.bounty||0)+350;floatT(t.x,t.y,'+350 cr','#ffc857');say('Paymaster down. The case is yours if you finish the job.');}
-  if(foe(t)&&t.silent&&G.use)G.use.quiet++;if(t.rv)G.rivK=(G.rivK||0)+1;
+  if(foe(t)&&t.silent&&G.use)G.use.quiet++;if(foe(t)&&human(t)){if(t.silent)hab('quiet');else if(t.lastSrc&&t.lastSrc.kind==='agent'&&dist(t.lastSrc,t)>8.5)hab('far');}if(t.rv)G.rivK=(G.rivK||0)+1;
   if(foe(t)){od(t.elite?40:t.silent?16:8);G.stats.kills++;G.kp.push([t.x,t.y]);if(t.lastSrc&&t.lastSrc.kind==='agent')chat('first',t.lastSrc.name);}
   if(t.kind==='civ'&&t.team===2){G.stats.civ++;say('Civilian casualty. The client will dock your pay.');}
   if(t.kind==='agent')say(t.name+' is down.'+(t.loot?' Their loot is on the ground.':''));
@@ -729,7 +761,7 @@ function explode(x,y,rad,dmg,safeTeam,exempt){
   for(let i=0;i<5;i++)part({x:x+(R()-.5)*rad,y:y+(R()-.5)*rad,z:6,vx:(R()-.5)*.3,vy:(R()-.5)*.3,vz:9+R()*8,life:3+R()*2.5,size:6,grow:18,col:'#2c2f38',add:false,a:.34});
   for(let i=0;i<7;i++){const a=R()*6.28,sp=1.5+R()*3;part({x,y,z:8,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:60+R()*70,g:300,life:.7+R()*.4,size:1.6,col:'#16181d',add:false});}
   for(const u of G.units){if(u.dead||u.inCar)continue;if(safeTeam!=null&&u.team===safeTeam)continue;if(exempt&&exempt.includes(u))continue;
-    const d=Math.hypot(u.x-x,u.y-y);if(d<rad)damage(u,dmg*(1-d/rad)+dmg*.12,null);}
+    const d=Math.hypot(u.x-x,u.y-y);if(d<rad)damage(u,(dmg*(1-d/rad)+dmg*.12)*(adp('spread')&&safeTeam!==1&&foe(u)&&human(u)?.55:1),null);}
   alertAround({x,y},12);
   if(G.doors&&G.doors.some(q=>Math.hypot(q.x+.5-x,q.y+.5-y)<rad)){G.doors=G.doors.filter(q=>Math.hypot(q.x+.5-x,q.y+.5-y)>=rad);say('The door is blown off its frame.');}
   // rockets bring down the walls they hit
@@ -744,7 +776,7 @@ function aiEnemy(u,dt){
       if(cone&&d>1.6&&!inCone(u,v,.95))continue;if(los(u.x,u.y,v.x,v.y)){bd=d;seen=v;}}
     u.look=null;
     // it takes a moment to be sure of what they see: the closer you are, the faster
-    if(seen&&cone&&seen.team===0){u.sus+=(2.6-2.2*bd/10)*.33;if(u.sus<1){u.look=seen;seen=null;}}
+    if(seen&&cone&&seen.team===0){u.sus+=(2.6-2.2*bd/10)*.33*(adp('wary')?1.6:1);if(u.sus<1){u.look=seen;seen=null;}}
     else if(!seen&&u.sus>0)u.sus=Math.max(0,u.sus-.12);
     if(!seen&&!u.look&&!u.alert&&human(u))for(const c of G.corpses){if(!c.body||c.found||c.carried)continue;const d=Math.hypot(c.x-u.x,c.y-u.y);
       if(d<7&&inCone(u,c,.95)&&los(u.x,u.y,c.x,c.y)){c.found=true;u.alert=true;u.calm=16;u.last={x:c.x,y:c.y};heat(8);sfx('alarm');say('A body has been found — hostiles are searching the area.');
@@ -774,7 +806,7 @@ function aiEnemy(u,dt){
   if(u.alert&&!u.seen){u.calm-=dt;if(u.calm<=0){u.alert=false;u.last=null;}}
   if(!u.alert&&u.speed>0&&!u.path.length&&!u.look){u.wait-=dt;
     if(u.wait<=0){u.wait=1+R()*4;const p=u.route?u.route[u.ri=((u.ri||0)+1)%u.route.length]:farSpot(u.home,0,u.veh?16:7,u.veh);u.path=findPath(u.x,u.y,p.x,p.y);}
-    else u.face+=Math.sin(G.time*.7+u.walk)*dt*.5;}
+    else{u.face+=Math.sin(G.time*.7+u.walk)*dt*.5;if(adp('wary')&&human(u)&&R()<dt*.12)u.face+=Math.PI;}}
   moveUnit(u,dt*(u.alert?1:.5));
 }
 function aiAgent(u,dt){
@@ -831,7 +863,7 @@ function update(dt){
   G.smokes=G.smokes.filter(s=>s.t>0);
   if(G.dark>0){G.dark-=dt;if(G.dark<=0){G.dark=0;say('Backup power online — the lights are back.');}}
   for(const u of G.units){
-    if(u.dead)continue;if(u.flash>0)u.flash-=dt;if(u.mf>0)u.mf-=dt;if(u.aimT>0)u.aimT-=dt;if(u.rk>0)u.rk-=dt;
+    if(u.dead)continue;if(u.flash>0)u.flash-=dt;if(u.stag>0)u.stag-=dt;if(u.mf>0)u.mf-=dt;if(u.aimT>0)u.aimT-=dt;if(u.rk>0)u.rk-=dt;
     if(u.stun>0)u.stun-=dt;if(u.shield>0)u.shield-=dt;if(u.cloak>0)u.cloak-=dt;if(u.abCd>0)u.abCd-=dt;
     if(u.stim>0){u.stim-=dt;if(u.stim<=0){u.crash=6;say(u.name+' comes down off the stim — sluggish for 6s.');}}
     if(u.crash>0)u.crash-=dt;
@@ -922,7 +954,7 @@ function update(dt){
           for(let i=0;i<Math.round((3+Math.floor(curLvl/2))*DIFF[save.diff].n);i++){const e=spawnEnemy('guard',farSpot(G.term,10,22),curLvl);e.alert=true;e.calm=30;e.last={x:G.term.x,y:G.term.y};}}
       }
     }
-  }else if(ag.every(a=>Math.hypot(a.x-G.start.x,a.y-G.start.y)<2.6)&&(G.type!=='rescue'||Math.hypot(G.asset.x-G.start.x,G.asset.y-G.start.y)<2.6)){G.done=true;setTimeout(()=>endMission(true),600);}
+  }else if(lzTick(dt)&&ag.every(a=>Math.hypot(a.x-G.start.x,a.y-G.start.y)<2.6)&&(G.betray||G.type!=='rescue'||Math.hypot(G.asset.x-G.start.x,G.asset.y-G.start.y)<2.6)){G.done=true;setTimeout(()=>endMission(true),600);}
 }
 
 /* ---------- stealth, operatives, stims, gadgets ---------- */
@@ -961,7 +993,8 @@ function aiCam(u,dt){
 function takedown(u,t){chat('takedown',u.name);t.silent=true;t.lastSrc=u;t.hp=0;kill(t);sfx('thud');u.forced=null;u.path=[];say(u.name+' takes down a '+KINDN[t.kind].toLowerCase()+' without a sound.');}
 function dragBody(){
   const u=selected()[0];if(!u||u.inCar)return;
-  if(u.carry){u.carry.carried=false;u.carry=null;say(u.name+' drops the body.');return;}
+  if(u.carry){const b=u.carry,r=G.grid[Math.floor(u.y)],c=r&&r[Math.floor(u.x)],hid=(c&&c.in)||G.units.some(v=>!v.dead&&(v.kind==='crate'||(v.veh&&!v.fly&&!v.pass.length))&&dist(v,u)<1.5)||G.wrecks.some(w=>Math.hypot(w.x-u.x,w.y-u.y)<1.7);b.carried=false;u.carry=null;
+    if(hid){b.body=false;b.hid=true;sfx('ok');say(u.name+' stashes the body out of sight. Nobody will find it.');}else say(u.name+' drops the body in the open. Behind a crate or a parked car, or indoors, it would stay hidden.');return;}
   let b=null,bd=1.4;for(const c of G.corpses){if(!c.body)continue;const d=Math.hypot(c.x-u.x,c.y-u.y);if(d<bd){bd=d;b=c;}}
   if(!b){say('No body within reach.');return;}
   u.carry=b;b.carried=true;say(u.name+' is dragging a body. Press B again to drop it out of sight.');
@@ -986,11 +1019,11 @@ function sway(){
 function nadeFrom(u,wx,wy){
   if(save.grenades<=0){say('No grenades left.');return;}
   const d=Math.hypot(wx-u.x,wy-u.y);if(d>8){wx=u.x+(wx-u.x)/d*8;wy=u.y+(wy-u.y)/d*8;}
-  save.grenades--;if(nadeT===0||nadeT===2)heat(2.5);G.nades.push({x0:u.x,y0:u.y,x1:wx,y1:wy,t:0,dur:.6,k:nadeT});
+  save.grenades--;hab('nade');if(nadeT===0||nadeT===2)heat(2.5);G.nades.push({x0:u.x,y0:u.y,x1:wx,y1:wy,t:0,dur:.6,k:nadeT});
 }
 // queued orders: each agent works through its list once it is idle
 function runQueue(u){
-  if(!u.queue.length||u.path.length||u.board||u.forced)return;
+  if(G.sync||!u.queue.length||u.path.length||u.board||u.forced)return;
   const q=u.queue.shift();
   if(q.t==='move')u.path=findPath(u.x,u.y,q.x,q.y);
   else if(q.t==='atk'){if(!q.u.dead){u.forced=q.u;u.think=0;}}
@@ -1059,13 +1092,16 @@ function pickUnit(sx,sy,pred,rad){let best=null,bd=(rad||20)*cam.z;
   for(const u of G.units){if(u.dead||!pred(u)||!shown(u))continue;const[x,y]=w2s(u.x,u.y);const d=Math.hypot(sx-x,sy-(y-(u.fly?72:11)*cam.z));if(d<bd){bd=d;best=u;}}return best;}
 const seenAt=(x,y)=>G.seen[Math.floor(y)*N+Math.floor(x)]===1;
 // what the player is allowed to see in the main view
-const shown=u=>vsMe()||u.team===0||u.vis||(G.bolt>.2&&foe(u)&&!u.static)||((u.static||u.wreck||(u.veh&&u.team===2))&&seenAt(u.x,u.y));
+// nothing under a closed roof can be seen from the street
+const roofOver=u=>G.rooms.some(r=>r.roof&&r.ra>.6&&u.x>r.x0&&u.x<r.x1+1&&u.y>r.y0&&u.y<r.y1+1);
+const shown=u=>vsMe()||u.team===0||(!roofOver(u)&&(u.vis||(G.bolt>.2&&foe(u)&&!u.static)||((u.static||u.wreck||(u.veh&&u.team===2))&&seenAt(u.x,u.y))));
 const selected=()=>G.units.filter(u=>u.kind==='agent'&&u.sel&&!u.dead);
 function selectAll(){if(G)G.did.all=1;agents().forEach(u=>u.sel=true);}
 function clickAt(sx,sy,shift){
   hideCtx();
   const a=pickUnit(sx,sy,u=>u.kind==='agent'&&!u.inCar);
   if(a){if(!shift)agents().forEach(u=>u.sel=false);a.sel=shift?!a.sel:true;return;}
+  if(G.sync)shift=true;
   if(net.role==='guest'){if(selected().length){netCmd({c:'click',dx:sx-W/2,dy:sy-H/2,shift});const[wx,wy]=s2w(sx,sy);G.marks.push({x:wx,y:wy,life:.5,col:'#4de8ff'});}return;}
   const sel=selected();
   const v=pickUnit(sx,sy,u=>u.veh&&!foe(u),30);
@@ -1107,9 +1143,9 @@ function override(tg){
   if(tg){if(!tg.dead&&canHack(tg)&&dist(u,tg)<rng&&(tg.fly||los(u.x,u.y,tg.x,tg.y)))best=tg;else{say('Out of override reach ('+rng+' tiles from '+u.name+', line of sight).');return;}}
   else for(const v of G.units){if(!foe(v)||!isMech(v)||(v.static&&v.kind!=='sub'&&v.kind!=='cam')||v.loop>0)continue;const d=dist(u,v);if(d<bd&&(v.fly||los(u.x,u.y,v.x,v.y))){bd=d;best=v;}}
   if(!best){say('No machine in override range ('+rng+' tiles, line of sight).');return;}
-  G.hackCd=hk?[12,7,4][spec(2,'ctrl')]:20;
+  G.hackCd=(hk?[12,7,4][spec(2,'ctrl')]:20)*(adp('hard')?1.6:1);hab('hack');
   if(best.kind==='sub'){sfx('hack');tracer(u.x,u.y,best.x,best.y,'#3ddc84',3,.5);blackout(30,'Grid overridden');return;}
-  if(best.kind==='cam'){best.loop=90;best.sus=0;sfx('hack');tracer(u.x,u.y,best.x,best.y,'#3ddc84',3,.5);say('Camera feed looped for 90s — it sees nothing.');return;}
+  if(best.kind==='cam'){best.loop=90;best.sus=0;sfx('hack');tracer(u.x,u.y,best.x,best.y,'#3ddc84',3,.5);say('Camera hijacked for 90s: it ignores the squad and shows you everything it can see.');return;}
   best.team=0;best.alert=false;best.forced=null;best.path=[];best.tgt=null;best.stun=0;sfx('hack');
   tracer(u.x,u.y,best.x,best.y,'#3ddc84',3,.5);sparks(best.x,best.y,12,'#3ddc84');say('Override successful — '+(best.kind==='apc'?'armoured carrier':best.kind)+' is ours.'+(best.veh?' You can board it.':''));
 }
@@ -1129,13 +1165,14 @@ addEventListener('keydown',e=>{
   if(rebindK){e.preventDefault();const x=e.key.toLowerCase();if(x!=='escape'&&x.length===1||x==='enter'||x==='backspace'){const o=ACTS.find(a=>bound(a[0])===x);if(o)cfg.keys[o[0]]=bound(rebindK);cfg.keys[rebindK]=x;}rebindK=null;cfgSave();showBrief();return;}
   if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))return;
   if(e.shiftKey&&/^Digit[1-4]$/.test(e.code)&&state==='play'){call(+e.code[5]-1);return;}
+  if(e.key==='\\'){if(vc.on&&!vc.talk){vc.talk=true;vcMute();}return;}
   const k=kmap(e.key.toLowerCase());if(!k)return;keys[k]=true;
   if(k==='m'){muted=!muted;return;}
   if(k==='n'){musicOn=!musicOn;if(G&&state==='play')say('Music '+(musicOn?'on':'off'));return;}
   if(state!=='play')return;
   if(k===' ')e.preventDefault();doKey(k,e.shiftKey);
 });
-function doKey(k,shift){const e={shiftKey:shift};
+function doKey(k,shift){if(G.sync&&'grzxcv'.includes(k))shift=true;const e={shiftKey:shift};
   if(net.role==='guest'&&vsMe()){if('1234'.includes(k)){netCmd({c:'key',k});return;}if(!' l-=_+mn,.'.includes(k))return;}
   if(net.role==='guest'){if(k==='k'||k==='o')return;if(!LOCALK.includes(k)){netCmd({c:'key',k,shift});return;}}
   (G.did||(G.did={}))[k]=1;
@@ -1152,7 +1189,8 @@ function doKey(k,shift){const e={shiftKey:shift};
   else if(k==='j'){const s=selected(),on=!s.every(u=>u.hold);s.forEach(u=>u.hold=on);if(s.length)say(on?'Holding fire. Click an unaware soldier to sneak up for a silent takedown.':'Weapons free.');}
   else if(k==='b')dragBody();else if(k==='y')sway();else if(k==='u')overdrive();
   else if(k==='i'){const s=selected().filter(u=>!u.inCar),on=!s.every(u=>u.ow);s.forEach(u=>{u.ow=on;if(on){u.path=[];u.owCd=1;}});if(s.length)say(on?'Overwatch: they hold this spot, and the first shot at anything that walks in is a sure hit for double damage.':'Overwatch off.');}
-  else if(k==='enter')paused=false;
+  else if(k==="'"){G.sync=!G.sync;sfx('ok');say(G.sync?"PLAN: orders are held and stacked for each agent. Press ' again and everyone goes at once.":'GO — plans released.');}
+  else if(k==='enter'){paused=false;if(G.sync){G.sync=false;say('GO — plans released.');}}
   else if(k==='backspace'){selected().forEach(u=>u.queue=[]);say('Queued orders cleared.');}
   else if(k==='g')throwNade(e.shiftKey);else if(k==='h')useMed();else if(k==='q')override();else if(k==='e')useVehicle();
   else if(k.length===1&&'zxcv'.includes(k)){const i='zxcv'.indexOf(k),a=agents().find(u=>u.idx===i);if(e.shiftKey&&a)a.queue.push({t:'ab'});else ability(i);}
@@ -1182,7 +1220,8 @@ cv.addEventListener('touchend',e=>{if(!tch)return;e.preventDefault();if(e.touche
   if(armed){const k=armed;armed=null;doKey(k,qmode);}else clickAt(c.sx,c.sy,qmode);},{passive:false});
 cv.addEventListener('touchcancel',()=>{tch=null;});
 function tkey(k){if(state!=='play'||!G)return;
-  if(k==='queue'){qmode=!qmode;say(qmode?'Queue mode: orders stack up. Pause, plan, then GO.':'Queue mode off.');}
+  if(k==='talk'){vc.open=!vc.open;vcMute();}
+  else if(k==='queue'){qmode=!qmode;say(qmode?'Queue mode: orders stack up. Pause, plan, then GO.':'Queue mode off.');}
   else if(k==='more')more=!more;
   else if(k==='full'){const d=document;if(d.fullscreenElement)d.exitFullscreen();else if(d.documentElement.requestFullscreen)d.documentElement.requestFullscreen().catch(()=>{});}
   else if(k==='g'||k==='/'||(k>='5'&&k<='9')){armed=armed===k?null:k;if(armed)say('Tap the map to place it.');}
@@ -1190,14 +1229,14 @@ function tkey(k){if(state!=='play'||!G)return;
   drawBar();}
 function drawBar(){if(!touchUI||!G)return;
   const b=(l,k,c)=>`<div data-k="${k}" class="${c||''}">${l}</div>`,s=selected(),on=x=>x?'on':'';
-  let h=b(paused?'GO':'PAUSE',paused?'enter':'p',on(paused))+b('SLOW','t',on(slow))+b('QUEUE','queue',on(qmode))+b(NTYPE[nadeT][0]+' '+save.grenades,'g',armed==='g'?'arm':'')+b('TYPE','0')+b('TURN','.')+b('HIGH',';')+b('PING','/',armed==='/'?'arm':'')+b('FORM','[')+b('LOW',']',on(s.length&&s.every(u=>u.crouch)))+b('HOLD','j',on(s.length&&s.every(u=>u.hold)))+b(G.odT>0?'OD!':'OD '+Math.floor(G.od||0),'u',(G.od||0)>=100?'arm':on(G.odT>0))+b(more?'LESS':'MORE','more',on(more));
+  let h=b(paused?'GO':'PAUSE',paused?'enter':'p',on(paused))+b('SLOW','t',on(slow))+b('QUEUE','queue',on(qmode))+b('SYNC',"'",on(G.sync))+b(NTYPE[nadeT][0]+' '+save.grenades,'g',armed==='g'?'arm':'')+b('TYPE','0')+b('TURN','.')+b('HIGH',';')+b('PING','/',armed==='/'?'arm':'')+b('FORM','[')+b('LOW',']',on(s.length&&s.every(u=>u.crouch)))+b('HOLD','j',on(s.length&&s.every(u=>u.hold)))+b(G.odT>0?'OD!':'OD '+Math.floor(G.od||0),'u',(G.od||0)>=100?'arm':on(G.odT>0))+(vc.on?b('TALK','talk',on(vc.open)):'')+b(more?'LESS':'MORE','more',on(more));
   if(more){h+=b('MED '+save.medkits,'h')+b('STIM '+save.stims,'r')+b('HACK','q')+b('CAR','e')+b('BODY','b')+b('SWAY','y')+b('CLEAR','backspace')+b('FIND',' ')+b('SPD−','-')+b('SPD+ '+Math.round(spd*100),'=')+b('WATCH','i',on(s.length&&s.every(u=>u.ow)))+b('FAST','o',on(fast))+b('AUTO-P','k',on(save.autoP))+b('FX','l',on(fxOn));
     for(const k in TECH)if(save.tech[k])h+=b(TECH[k].name.split(' ').pop().toUpperCase()+' '+(save.gad[k]||0),TECH[k].key,armed===TECH[k].key?'arm':'');
     h+=b('MUSIC','n',on(musicOn));if(document.documentElement.requestFullscreen)h+=b('FULL','full');}
   const el=$('tbar');el.style.bottom=($('cards').offsetHeight+14)+'px';if(h!==barH){barH=h;el.innerHTML=h;}}
 $('tbar').addEventListener('pointerdown',e=>{const d=e.target.closest('[data-k]');if(!d)return;e.preventDefault();
   if(d.dataset.k==='n'){musicOn=!musicOn;drawBar();}else tkey(d.dataset.k);});
-addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;const k=kmap(e.key.toLowerCase());if(k)keys[k]=false;});
+addEventListener('keyup',e=>{if(e.key==='\\'&&vc.talk){vc.talk=false;vcMute();}keys[e.key.toLowerCase()]=false;const k=kmap(e.key.toLowerCase());if(k)keys[k]=false;});
 $('cards').addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||!G)return;
   if(c.dataset.all){selectAll();return;}
   const ab=e.target.closest('[data-ab]');if(ab){ability(+ab.dataset.ab);return;}
@@ -1298,8 +1337,10 @@ function drawUnit(u){
   if(u.wreck){drawVehShape(u.x,u.y,u.face,u.kind,['#0b0b0d','#131316','#1a1a1e','#222'],true);return;}
   if(u.plat){drawPlat(u);return;}
   if(u.door){drawDoor(u.door);return;}
+  if(u.roofT){const i=u.i,j=u.j,c=G.grid[j][i],hh=HU,P=[iso(i,j),iso(i+1,j),iso(i+1,j+1),iso(i,j+1)],sn=G.seen[j*N+i];ctx.globalAlpha=u.roofT.ra;ctx.fillStyle=sn?c.ct:'#090a11';
+    poly(P[0][0],P[0][1]-hh,P[1][0],P[1][1]-hh,P[2][0],P[2][1]-hh,P[3][0],P[3][1]-hh);if(sn&&(i+j)%2===0){ctx.fillStyle='rgba(255,255,255,.035)';poly(P[0][0],P[0][1]-hh,P[1][0],P[1][1]-hh,P[2][0],P[2][1]-hh,P[3][0],P[3][1]-hh);}ctx.globalAlpha=1;return;}
   if(u.inCar)return;
-  let[x,y]=iso(u.x,u.y);if(!u.veh&&onHi(u))y-=12;
+  let[x,y]=iso(u.x,u.y);if(u.stag>0&&!u.static&&!u.veh){const k=Math.sin(u.stag/.2*3.14)*.2;[x,y]=iso(u.x+Math.cos(u.stagA)*k,u.y+Math.sin(u.stagA)*k);}if(!u.veh&&onHi(u))y-=12;
   if(u.kind==='barrel'){const f=u.flash>0;ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(x,y,8,4,0,0,6.283);ctx.fill();
     ctx.fillStyle=f?'#fff':'#8a1c1c';ctx.fillRect(x-6,y-15,12,14);ctx.beginPath();ctx.ellipse(x,y-1,6,3,0,0,6.283);ctx.fill();
     ctx.fillStyle=f?'#fff':'#ffc857';ctx.fillRect(x-6,y-10,12,3);ctx.fillStyle=f?'#fff':'#b52a2a';ctx.beginPath();ctx.ellipse(x,y-15,6,3,0,0,6.283);ctx.fill();return;}
@@ -1395,6 +1436,8 @@ function render(){
   // decals
   const pulse=.5+.5*Math.sin(G.time*4);
   for(const s of G.scorch){if(!seenAt(s.x,s.y))continue;gEllipse(s.x,s.y,s.r);ctx.fillStyle='rgba(0,0,0,.55)';ctx.fill();}
+  for(const p of G.pools||[]){if(!seenAt(p.x,p.y))continue;gEllipse(p.x,p.y,p.r);ctx.fillStyle=p.o?'rgba(6,8,12,.6)':'rgba(96,8,16,.55)';ctx.fill();}
+  for(const c of G.cas||[]){const[x,y]=iso(c[0],c[1]);if(x<vb.l||x>vb.r||y<vb.t||y>vb.b||!seenAt(c[0],c[1]))continue;ctx.fillStyle=c[2]?'rgba(0,0,0,.55)':'#b8952a';ctx.fillRect(x-1,y-.5,c[2]?3:2,c[2]?2:1);}
   gEllipse(G.start.x,G.start.y,2.6);ctx.fillStyle=`rgba(61,220,132,${G.phase==='extract'?.12+.12*pulse:.05})`;ctx.fill();
   ctx.strokeStyle=`rgba(61,220,132,${G.phase==='extract'?.6+.4*pulse:.35})`;ctx.lineWidth=2;ctx.stroke();
   if(G.term&&G.phase==='main'){gEllipse(G.term.x,G.term.y,1.7);ctx.strokeStyle=`rgba(255,79,216,${.4+.4*pulse})`;ctx.lineWidth=1.5;ctx.stroke();}
@@ -1421,6 +1464,7 @@ function render(){
   drawPreview();
   // depth pass
   // buildings and everything standing among them, drawn back to front for the current angle
+  for(const r of G.rooms)if(r.roof){const open=vsMe()||G.units.some(u=>!u.dead&&u.x>r.x0&&u.x<r.x1+1&&u.y>r.y0&&u.y<r.y1+1&&(u.team===0||(u.vis&&foe(u)&&!u.static)));r.ra=clamp((r.ra==null?1:r.ra)+(open?-.07:.07),0,1);}
   if(bDirty||bAng!==rot){bAng=rot;bDirty=false;for(const b of blds)b[2]=vsum(b[0]+.5,b[1]+.5);blds.sort((a,b)=>a[2]-b[2]);}
   faceSet();
   const ub=[];const put=u=>{u._d=vsum(u.x,u.y);ub.push(u);};
@@ -1429,6 +1473,7 @@ function render(){
   for(const p of G.plats||[])if(G.seen[p.y*N+p.x])ub.push({plat:true,x:p.x+.5,y:p.y+.5,_d:vsum(p.x+.5,p.y+.5)-.75});
   if(G.term)ub.push({term:true,_d:vsum(G.term.x,G.term.y)});
   for(const q of G.doors||[])if(G.seen[q.y*N+q.x])ub.push({door:q,_d:vsum(q.x+.5,q.y+.5)-.6});
+  for(const r of G.rooms)if(r.roof&&r.ra>.03)for(let j=r.y0+1;j<r.y1;j++)for(let i=r.x0+1;i<r.x1;i++)if(G.grid[j][i].roof&&G.grid[j][i].t===2)ub.push({roofT:r,i,j,_d:vsum(i+.5,j+.5)+.72});
   ub.sort((a,b)=>a._d-b._d);
   {let bi=0;const nb=blds.length;for(const u of ub){while(bi<nb&&blds[bi][2]<=u._d){drawB(blds[bi][0],blds[bi][1],vb);bi++;}if(u.term)drawTerm();else drawUnit(u);}
    for(;bi<nb;bi++)drawB(blds[bi][0],blds[bi][1],vb);}
@@ -1446,6 +1491,13 @@ function render(){
     if(u.mf>0)muzzle(x+gx*14,h+4+gy*14);
     if(u.off){ctx.fillStyle='#7df9ff';ctx.font='bold 11px Consolas';ctx.textAlign='center';ctx.fillText('Z',x+20,h-10);}
     ctx.fillStyle='#000';ctx.fillRect(x-14,h-20,28,3);ctx.fillStyle=own?'#3ddc84':'#ff4f4f';ctx.fillRect(x-14,h-20,28*clamp(u.hp/u.maxhp,0,1),3);}
+  if(G.phase==='extract'&&G.lzOn&&G.lz<7){const[x,y]=iso(G.start.x,G.start.y),up=Math.max(0,G.lz)*48,h=y-30-up,k=clamp(1-up/340,.25,1);
+    ctx.fillStyle='rgba(0,0,0,'+(.45*k)+')';ctx.beginPath();ctx.ellipse(x,y,44*k,20*k,0,0,6.283);ctx.fill();
+    if(G.lz>0){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(61,220,132,.08)';poly(x-10,h,x+10,h,x+46,y,x-46,y);ctx.globalCompositeOperation='source-over';}
+    ctx.strokeStyle='rgba(200,230,255,.45)';ctx.lineWidth=1.5;for(const sd of[-1,1]){const rx=x+sd*40,a=G.time*34;ctx.beginPath();ctx.ellipse(rx,h-8,20,9,0,0,6.283);ctx.stroke();ctx.beginPath();ctx.moveTo(rx-Math.cos(a)*20,h-8-Math.sin(a)*9);ctx.lineTo(rx+Math.cos(a)*20,h-8+Math.sin(a)*9);ctx.stroke();}
+    ctx.fillStyle='#12303a';ctx.beginPath();ctx.ellipse(x,h,36,15,0,0,6.283);ctx.fill();ctx.fillStyle='#1f5a66';ctx.beginPath();ctx.ellipse(x,h-5,22,9,0,0,6.283);ctx.fill();
+    ctx.fillStyle='#3ddc84';ctx.fillRect(x-30,h-1,5,3);ctx.fillRect(x+25,h-1,5,3);ctx.fillStyle=Math.sin(G.time*9)>0?'#ff4f4f':'#5a1a1a';ctx.fillRect(x-2,h+9,4,3);
+    ctx.fillStyle='#3ddc84';ctx.font='bold 10px Consolas';ctx.textAlign='center';ctx.fillText(G.lz>0?'PICKUP '+Math.ceil(G.lz)+'s':'BOARD NOW',x,h-24);}
   for(const f of G.fx)if(f.emp){const t=1-f.life/f.max;ctx.globalCompositeOperation='lighter';gEllipse(f.x,f.y,f.r*t);ctx.strokeStyle=`rgba(125,249,255,${1-t})`;ctx.lineWidth=4;ctx.stroke();
     ctx.fillStyle=`rgba(125,249,255,${.15*(1-t)})`;ctx.fill();ctx.globalCompositeOperation='source-over';}
   // effects
@@ -1480,7 +1532,7 @@ function render(){
     ctx.globalAlpha=.3;ctx.strokeStyle='#4de8ff';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y,10,5,0,0,6.283);ctx.stroke();
     ctx.globalAlpha=1;ctx.fillStyle=u.sel?'#4de8ff':'#8ab';ctx.fillText((u.idx+1)+(u.cov?' ▣':''),x,y-37);}
   // while paused or in slow-motion, show every standing order
-  if(paused||slow){ctx.setLineDash([5,5]);ctx.lineWidth=1.5;
+  if(paused||slow||G.sync){ctx.setLineDash([5,5]);ctx.lineWidth=1.5;
     for(const u of G.units){if(u.team!==0||u.dead||u.inCar||!(u.kind==='agent'||(u.veh&&u.pass.length)))continue;
       if(u.path.length){ctx.strokeStyle='rgba(77,232,255,.85)';ctx.beginPath();let[a,b]=iso(u.x,u.y);ctx.moveTo(a,b);for(const p of u.path){[a,b]=iso(p[0],p[1]);ctx.lineTo(a,b);}ctx.stroke();
         ctx.beginPath();ctx.arc(a,b,4,0,6.283);ctx.stroke();}
@@ -1516,6 +1568,7 @@ function render(){
   if(G.chat.length){ctx.font=(W<700?10:12)+'px Consolas';ctx.textAlign='center';G.chat.forEach((c,i)=>{const col=c.who===HANDLER?'#b388ff':'#4de8ff',tx=c.who+': '+c.tx;ctx.globalAlpha=clamp(c.life,0,1)*.95;ctx.fillStyle='#000';ctx.fillText(tx,W/2+1,145+i*16);ctx.fillStyle=col;ctx.fillText(tx,W/2,144+i*16);});ctx.globalAlpha=1;ctx.textAlign='left';}
   if(paused||slow){ctx.font='bold '+(W<700?11:16)+'px Consolas';ctx.textAlign='center';const tx=touchUI?(paused?'TACTICAL PAUSE — QUEUE stacks orders, GO resumes':'SLOW-MOTION — tap SLOW for full speed'):paused?'TACTICAL PAUSE — Shift-click queues orders, hover for details, Enter or P to go':'SLOW-MOTION — press T for full speed';
     const tw=ctx.measureText(tx).width+24;ctx.fillStyle='rgba(5,10,18,.85)';ctx.fillRect(W/2-tw/2,96,tw,28);ctx.strokeStyle='#4de8ff';ctx.lineWidth=1;ctx.strokeRect(W/2-tw/2,96,tw,28);ctx.fillStyle='#4de8ff';ctx.fillText(tx,W/2,115);}
+  if(pad.t>0){const x=mouse.x,y=mouse.y;ctx.strokeStyle='#ffc857';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,9,0,6.283);ctx.moveTo(x-15,y);ctx.lineTo(x-4,y);ctx.moveTo(x+4,y);ctx.lineTo(x+15,y);ctx.moveTo(x,y-15);ctx.lineTo(x,y-4);ctx.moveTo(x,y+4);ctx.lineTo(x,y+15);ctx.stroke();}
   // hover card
   if(!mouse.drag){const hv=pickUnit(mouse.x,mouse.y,u=>!u.inCar,24);
     if(hv){const a=hv.kind==='agent'?save.agents[hv.idx]:null,L=[],st=[];
@@ -1524,7 +1577,7 @@ function render(){
       if(hv.w)L.push(a?hv.w.name+' · range '+hv.w.range:'Damage '+(hv.w.dmg*(hv.dm||1)).toFixed(0)+(hv.w.pel>1?' x'+hv.w.pel:'')+' · range '+hv.w.range);
       st.push(hv.team===0?(hv.sway>0?'swayed '+Math.ceil(hv.sway)+'s':'yours'):foe(hv)?(hv.kind==='cam'?(hv.loop>0?'looped '+Math.ceil(hv.loop)+'s':'watching'):hv.passive?'infrastructure':hv.alert?'ALERTED':hv.sus>0?'suspicious':'unaware'):'neutral');
       if(hv.team===4)st.push('rival strike team');if(hv.kind==='agent')st.push(lit(hv)?'lit':'in shadow');if(hv.hold)st.push('holding fire');if(hv.stim>0)st.push('stim '+Math.ceil(hv.stim)+'s');if(hv.crash>0)st.push('crashing');if(hv.carry)st.push('dragging a body');
-      if(hv.kind==='lamp')st.push('shoot it out to make shadow');if(hv.kind==='cam')st.push('override to loop it');if(hv.life>0)st.push(Math.ceil(hv.life)+'s left');
+      if(hv.kind==='lamp')st.push('shoot it out to make shadow');if(hv.kind==='cam')st.push(hv.loop>0?'feeding you its picture':'override to hijack its feed');if(hv.life>0)st.push(Math.ceil(hv.life)+'s left');
       if(hv.off)st.push('offline');if(hv.cov)st.push('in cover');if(hv.shield>0)st.push('shielded');if(hv.cloak>0)st.push('cloaked');if(hv.veh&&hv.pass.length)st.push(hv.pass.length+' aboard');
       if(hv.kind==='barrel')st.push('explodes when shot');if(hv.kind==='crate')st.push('stand behind it for cover');if(hv.kind==='sub')st.push('destroy or override for a blackout');
       L.push(st.join(' · '));
@@ -1538,12 +1591,12 @@ function drawHud(dt){
   hudT-=dt;if(hudT>0)return;hudT=.15;
   $('obj').innerHTML=objText();drawBar();$('help').style.display=paused&&!touchUI&&W>=1000?'block':'none';
   if(touchUI&&!G.hint&&G.time>4){G.hint=1;say('Tap: select, move, attack. Drag: pan. Pinch: zoom. MORE for the rest.');}
-  $('res').innerHTML=`${net.role==='host'&&net.room?'Room <span>'+net.room+'</span> &nbsp; ':''}Credits <span>${save.credits}</span> &nbsp; ${DIFF[save.diff].name}<br>Grenades <span>${save.grenades}</span> <span style="color:${NTYPE[nadeT][1]}">${NTYPE[nadeT][0]}</span> &nbsp; Medkits <span>${save.medkits}</span> &nbsp; Stims <span>${save.stims}</span><br>${gadLine()}Override <span>${G.hackCd>0?Math.ceil(G.hackCd)+'s':'READY'}</span><br>Overdrive <span style="color:#ff4fd8">${G.odT>0?'ACTIVE '+Math.ceil(G.odT)+'s':(G.od||0)>=100?'READY (U)':Math.floor(G.od||0)+'%'}</span>${muted?' &nbsp; MUTED':''}<br>Heat <span style="color:${['#3ddc84','#ffc857','#ff9f43','#ff4f4f'][G.heatLv]}">${HEATN[G.heatLv]}</span> <div class="bar" style="width:110px;display:inline-block;vertical-align:middle;margin:0"><i style="width:${G.heat}%;background:${G.heat>=80?'#ff4f4f':G.heat>=50?'#ff9f43':G.heat>=25?'#ffc857':'#3ddc84'}"></i></div>${G.dark>0?'<br><span style="color:#7df9ff">BLACKOUT '+Math.ceil(G.dark)+'s</span>':''}`;
+  $('res').innerHTML=`${vcHud()}${net.role==='host'&&net.room?'Room <span>'+net.room+'</span> &nbsp; ':''}Credits <span>${save.credits}</span> &nbsp; ${DIFF[save.diff].name}<br>Grenades <span>${save.grenades}</span> <span style="color:${NTYPE[nadeT][1]}">${NTYPE[nadeT][0]}</span> &nbsp; Medkits <span>${save.medkits}</span> &nbsp; Stims <span>${save.stims}</span><br>${gadLine()}Override <span>${G.hackCd>0?Math.ceil(G.hackCd)+'s':'READY'}</span><br>Overdrive <span style="color:#ff4fd8">${G.odT>0?'ACTIVE '+Math.ceil(G.odT)+'s':(G.od||0)>=100?'READY (U)':Math.floor(G.od||0)+'%'}</span>${muted?' &nbsp; MUTED':''}<br>Heat <span style="color:${['#3ddc84','#ffc857','#ff9f43','#ff4f4f'][G.heatLv]}">${HEATN[G.heatLv]}</span> <div class="bar" style="width:110px;display:inline-block;vertical-align:middle;margin:0"><i style="width:${G.heat}%;background:${G.heat>=80?'#ff4f4f':G.heat>=50?'#ff9f43':G.heat>=25?'#ffc857':'#3ddc84'}"></i></div>${G.dark>0?'<br><span style="color:#7df9ff">BLACKOUT '+Math.ceil(G.dark)+'s</span>':''}`;
   $('cards').innerHTML='<div class="card all" data-all="1"><b>ALL</b><small>squad (F)</small></div>'+save.agents.map((a,i)=>{const u=G.units.find(v=>v.kind==='agent'&&v.idx===i);
     if(!a)return`<div class="card dead"><b>${i+1} —</b> <small>${CLASSES[i].cls}</small><div class="bar"></div><small>NO AGENT</small></div>`;
     const th=net.up&&!ownIdx(i,mySlot());return`<div class="card ${u&&u.sel?'sel':''} ${u?'':'dead'}" data-i="${i}" style="${th?'opacity:.5':''}"><b>${i+1} ${a.name}</b>${th?' <small style="color:#ffc857">PARTNER</small>':''} <small>${CLASSES[i].cls}</small><div class="bar"><i style="width:${u?Math.max(0,u.hp/u.maxhp*100):0}%"></i></div><small>${u?(u.inCar?'IN VEHICLE':(onHi(u)?'HIGH · ':'')+(u.crouch?'LOW · ':'')+(u.hold?'HOLD · ':'')+(u.ow?'WATCH · ':'')+(u.stim>0?'STIM '+Math.ceil(u.stim)+'s · ':u.crash>0?'CRASH · ':'')+WEAPONS[a.weapon].name):'DOWN'}</small><div class="ab ${u&&u.abCd<=0?'rdy':''}" data-ab="${i}">[${CLASSES[i].key}] ${CLASSES[i].ab}${u&&u.abCd>0?' '+Math.ceil(u.abCd)+'s':''}</div></div>`;}).join('');
   // fog of war: reveal around friendly units, work out which hostiles are in sight
-  const eyes=G.units.filter(u=>u.team===0&&!u.inCar&&!u.dead),fg=G.fog.getContext('2d');
+  const eyes=G.units.filter(u=>(u.team===0||(u.kind==='cam'&&u.loop>0))&&!u.inCar&&!u.dead),fg=G.fog.getContext('2d');
   for(const e of eyes){const ex=Math.floor(e.x),ey=Math.floor(e.y),r=e.static?5:G.fogW?6:G.rain?7:9;
     for(let y=Math.max(0,ey-r);y<=Math.min(N-1,ey+r);y++)for(let x=Math.max(0,ex-r);x<=Math.min(N-1,ex+r);x++){
       if(G.seen[y*N+x]||(x-ex)*(x-ex)+(y-ey)*(y-ey)>r*r)continue;G.seen[y*N+x]=1;fg.clearRect(x*3,y*3,3,3);}}
@@ -1571,7 +1624,7 @@ function drawHud(dt){
 
 /* ---------- menus: city map, roster, armoury ---------- */
 const payout=m=>Math.round((400+220*m)*DIFF[save.diff].pay);
-const cpay=c=>Math.round(payout(c.level)*(1+.15*(c.mods||[]).length));
+const cpay=c=>Math.round(payout(c.level)*(1+.15*(c.mods||[]).length)*(save.burn>0?.8:1)*(1+.2*((save.ngp&&save.ngp.mut.length)||0)));
 const OCOL=['#ff6b6b','#ff9f43','#b388ff','#ffd166','#5ad1ff'];
 const adj=(i,j)=>Math.abs(i%4-j%4)+Math.abs(((i/4)|0)-((j/4)|0))===1;
 // you can strike a rival district next to one you hold, or defend one of yours that is under attack
@@ -1585,7 +1638,7 @@ let selD=-1;
 function contractOf(i){const d=save.city[i];if(!d.op)d.op='Operation '+pick(OPA)+' '+pick(OPB);const ci=d.attack?d.attacker:d.owner;
   // a neighbouring district held by a different firm sends its own strike team
   let rival=-1;if(!d.attack)save.city.forEach((o,j)=>{if(rival<0&&adj(i,j)&&o.owner!==YOU&&o.owner!==ci)rival=o.owner;});
-  return{idx:i,defend:d.attack,type:d.attack?d.atype:d.type,level:d.attack?d.alevel:d.level+(isHQ(d)?2:0),hq:!d.attack&&isHQ(d),ci,corp:CORPS[ci],name:d.op,district:d.name,mods:d.attack?[]:hqMods(d,ci),side:d.side,rival};}
+  return{idx:i,defend:d.attack,type:d.attack?d.atype:d.type,level:(d.attack?d.alevel:d.level+(isHQ(d)?2:0))+(mut('elite')?2:0),hq:!d.attack&&isHQ(d),ci,corp:CORPS[ci],name:d.op,district:d.name,mods:d.attack?[]:hqMods(d,ci),side:d.side,rival};}
 function showBrief(){
   if(inviteRoom&&!net.role){const r=inviteRoom;inviteRoom='';setTimeout(()=>roomJoin(r),50);}
   state='brief';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';o.classList.remove('title');
@@ -1606,7 +1659,7 @@ function showBrief(){
       holdout:`An uplink relay in ${c.district} is the target. Hostile waves will come for it. Keep it standing until the transfer completes.`}[c.type];
     brief=`<h2>${c.defend?'DEFEND':'STRIKE'} ${c.district.toUpperCase()} — ${c.name.toUpperCase()}</h2>
       <p>${desc}<br>Type <b style="color:#4de8ff">${c.type.toUpperCase()}</b> &nbsp;|&nbsp; Threat <b>${c.level}</b> &nbsp;|&nbsp; Pays <span class=cr>${cpay(c)} cr</span> &nbsp;|&nbsp;
-      ${c.defend?`<b style="color:#ff6b6b">Lose or ignore this and ${c.corp} takes the district.</b>`:`Win and the district is yours: <span class=cr>+${d.income} cr</span> after every contract.`}</p>${c.hq?`<p style="color:#ff4fd8"><b>Headquarters assault.</b> Threat is two levels higher, extra heavy troopers hold the district, and ${c.corp}'s own four-strong elite squad is waiting: a juggernaut, a phantom, a disruptor and a surgeon, led by its surviving operatives. Win and ${c.corp} is finished: its operatives are gone, its other districts weaken and it stops attacking you.</p>`:''}${briefExtra(c,d)}`;}
+      ${c.defend?`<b style="color:#ff6b6b">Lose or ignore this and ${c.corp} takes the district.</b>`:`Win and the district is yours: <span class=cr>+${d.income} cr</span> after every contract.`}</p>${planHTML(c)}${c.hq?`<p style="color:#ff4fd8"><b>Headquarters assault.</b> Threat is two levels higher, extra heavy troopers hold the district, and ${c.corp}'s own four-strong elite squad is waiting: a juggernaut, a phantom, a disruptor and a surgeon, led by its surviving operatives. Win and ${c.corp} is finished: its operatives are gone, its other districts weaken and it stops attacking you.</p>`:''}${briefExtra(c,d)}`;}
   const rows=[0,1,2,3].map(i=>{const a=save.agents[i],c=CLASSES[i];
     if(!a){const rc=recruitCost();return`<tr><td><b>${i+1} — vacant</b> <span style="color:#4de8ff">${c.cls}</span></td><td colspan=2><button class="${save.credits<rc?'no':''}" onclick="recruit(${i})">Recruit a ${c.cls.toLowerCase()} <span class=cr>${rc||'free'}</span></button> <small>${c.desc}</small></td></tr>`;}
     const ws=Object.keys(WEAPONS).filter(k=>!WEAPONS[k].sig||a.owned.includes(k)).map(k=>{const w=WEAPONS[k],own=a.owned.includes(k);
@@ -1619,13 +1672,14 @@ function showBrief(){
   const ok=selD>=0&&squadAlive()>0;
   o.innerHTML=`<div class="panel"><h1>BLACKOUT <em>PROTOCOL</em></h1>
     <p>Contract <b>${save.turn}</b> &nbsp;|&nbsp; Credits <span class=cr>${save.credits}</span> &nbsp;|&nbsp; Districts held <b>${save.city.filter(d=>d.owner===YOU).length}/12</b> &nbsp;|&nbsp; Income <span class=cr>+${income()}</span> per contract &nbsp;|&nbsp; Difficulty: ${dbtn} <small>${D.note}</small></p>
-    ${save.broken.length===CORPS.length?`<h2 style="color:#3ddc84">THE CITY IS YOURS</h2><p>All five firms are broken${won?' and every district answers to Kestrel':'; the leaderless districts are there for the taking'}. <button onclick="newCity()">Move on to a harder city</button></p>`:`<p><small>Firms broken: <b>${save.broken.length}/${CORPS.length}</b>. Take a firm's HEADQUARTERS to finish it.</small></p>`}
+    ${save.broken.length===CORPS.length?`<h2 style="color:#3ddc84">THE CITY IS YOURS</h2><p>All five firms are broken${won?' and every district answers to Kestrel':'; the leaderless districts are there for the taking'}. <button onclick="newCity()">Move on to a harder city</button></p>${ngHTML()}`:`<p><small>Firms broken: <b>${save.broken.length}/${CORPS.length}</b>. Take a firm's HEADQUARTERS to finish it.</small></p>`}
     <p><button onclick="initAudio();daily()">DAILY CONTRACT ${today()}</button> <small>Same map, enemies and standard squad for everyone today; nothing carries over to the campaign. ${save.daily&&save.daily.key===today()?'Your best today: <b class=cr>'+save.daily.best+'</b>':'Not played today.'}</small>
+    <br><b>Challenge a friend:</b> new map at threat ${[3,5,7].map(l=>`<button onclick="initAudio();challenge(${l})">${l}</button>`).join('')} or enter their code <input id="chc" placeholder="BP-…" style="width:150px;background:#0c1a24;color:#ffc857;border:1px solid #1d5f73;font:bold 13px Consolas,monospace;padding:4px;text-transform:uppercase"> <button onclick="chPlay($('chc').value)">Play it</button> <small>You both get the same map, enemies and standard squad; the higher score wins. You do not need to be online together.</small>${chNote?'<br><small style="color:#ff9f43">'+chNote+'</small>':''}
     <br>Game speed: ${SPDS.map(v=>`<button class="${v===spd?'on':''}" onclick="spd=${v};setSpd(0)">${Math.round(v*100)}%</button>`).join('')} <small>also <kbd>-</kbd> and <kbd>=</kbd> during a contract</small>
     &nbsp; <button class="${save.autoP?'on':''}" onclick="save.autoP=!save.autoP;persist();showBrief()">Auto-pause on contact</button>${midOK()?' &nbsp; <button onclick="initAudio();midLoad()">RESUME CONTRACT IN PROGRESS</button>':''}
     ${save.tutDone?' &nbsp; <button onclick="redoTut()">Tutorial on next deploy</button>':' &nbsp; <small style="color:#ffc857">The next deploy includes the tutorial.</small>'}</p>
-    ${endlessHTML()}${setHTML()}
-    ${cityMap()}
+    ${statusHTML()}${endlessHTML()}${setHTML()}
+    ${raidHTML()}${cityMap()}
     <div class="city">${cards}</div>
     ${brief}${storyHTML()}
     ${netHTML()}
@@ -1662,17 +1716,18 @@ function recruit(i){if(save.agents[i])return;const c=recruitCost();if(save.credi
   const used=save.agents.filter(a=>a).map(a=>a.name),pool=CALLS.filter(n=>!used.includes(n));{const a=newAgent(pick(pool));a.lvl=1+save.base.barracks;a.pts=save.base.barracks;save.agents[i]=a;for(let j=0;j<4;j++)delete save.bonds[bondKey(i,j)];}persist();showBrief();}
 function newCity(){save.tier++;save.broken=[];save.ended=false;save.ops=genOps();save.city=genCity(save.tier);selD=-1;persist();showBrief();}
 function wipe(){if(confirm('Erase campaign progress?')){save=newSave();pending=null;selD=-1;persist();showBrief();}}
-function deploy(){if(selD<0||!squadAlive()||!canHit(selD)||(net.role==='guest'&&net.up))return;{const w=save.base.workshop,top=[4,6,8][w];if(save.grenades<top)save.grenades=top;if(w>=2)for(const k in save.tech)if(save.tech[k]&&(save.gad[k]||0)<4)save.gad[k]=(save.gad[k]||0)+1;}pending=contractOf(selD);curLvl=pending.level;initAudio();startMission();}
+function deploy(){if(selD<0||!squadAlive()||!canHit(selD)||(net.role==='guest'&&net.up))return;{const w=save.base.workshop,top=[4,6,8][w];if(save.grenades<top)save.grenades=top;if(w>=2)for(const k in save.tech)if(save.tech[k]&&(save.gad[k]||0)<4)save.gad[k]=(save.gad[k]||0)+1;}pending=contractOf(selD);applyPlan();curLvl=pending.level;initAudio();startMission();}
 function endMission(win,reason){
-  if(!pending)return;try{localStorage.removeItem(MIDK);}catch(e){}$('overlay').classList.remove('title');if(pending.daily)return endDaily(win,reason);tutDraw();state='result';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';
+  if(!pending)return;try{localStorage.removeItem(MIDK);}catch(e){}$('overlay').classList.remove('title');if(pending.raid)return endRaid(win,reason);if(pending.daily)return endDaily(win,reason);tutDraw();state='result';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';
   const D=DIFF[save.diff],d=save.city[pending.idx],alive=new Set(agents().map(a=>a.idx)),lostI=G.deployed.filter(i=>!alive.has(i));
   const lines=[];let net=0,notes='';const lostNames=lostI.map(i=>save.agents[i].name);
-  if(win){const pay=cpay(pending),bonus=G.stats.kills*20,fine=G.stats.civ*75,quiet=G.heatLv===0?300:0;net=pay+bonus+quiet-fine;
-    lines.push(['Contract payout ('+D.name+')',pay],['Hostiles neutralised ('+G.stats.kills+')',bonus],['Kept the heat at QUIET',quiet],['Civilian casualties ('+G.stats.civ+')',-fine]);
+  const sold=!!G.betray;if(win){const pay=sold?G.betray:cpay(pending),bonus=G.stats.kills*20,fine=G.stats.civ*75,quiet=G.heatLv===0?300:0;net=pay+bonus+quiet-fine;
+    lines.push([sold?'Paid by '+pending.corp+' to walk away':'Contract payout ('+D.name+')',pay],['Hostiles neutralised ('+G.stats.kills+')',bonus],['Kept the heat at QUIET',quiet],['Civilian casualties ('+G.stats.civ+')',-fine]);
     const sd=SIDES[pending.side];if(sd&&sideOK(pending.side)){net+=sd[1];lines.push(['Bonus: '+sd[0].toLowerCase(),sd[1]]);}
-    if(pending.type==='heist'){save.bp++;notes+='<p style="color:#b388ff">The stolen data included a blueprint. Spend it under Tech on the city screen.</p>';}
-    if(!pending.defend&&d.lab&&!d.labDone){d.labDone=true;save.bp++;notes+=`<p style="color:#b388ff">The lab in ${d.name} gave up a blueprint.</p>`;}
+    if(pending.type==='heist'&&!sold){save.bp++;notes+='<p style="color:#b388ff">The stolen data included a blueprint. Spend it under Tech on the city screen.</p>';}
+    if(!pending.defend&&!sold&&d.lab&&!d.labDone){d.labDone=true;save.bp++;notes+=`<p style="color:#b388ff">The lab in ${d.name} gave up a blueprint.</p>`;}
     if(pending.defend){d.attack=false;notes+=`<p style="color:#3ddc84">${d.name} held.</p>`;}
+    else if(sold){save.burn=3;if(save.rival)save.rival.next=Math.min(save.rival.next,save.turn+1);notes+=`<p style="color:#ff9f43">You took ${pending.corp}'s money and left ${d.name} alone. Word gets round: contracts pay 20% less for the next three jobs, and the hunters on your trail have a fresh lead.</p>`;}
     else{{const ci=pending.ci,S=STORY[ci];if(S&&!pending.hq){save.story=save.story||[0,0,0,0,0];const n=save.story[ci]++;if(n<2)notes+=`<p style="color:${OCOL[ci]}"><b>${S.boss}:</b> ${S.b[n]}</p>`;}}d.owner=YOU;d.attack=false;notes+=`<p style="color:#3ddc84">${d.name} is now Kestrel territory: +${d.income} cr after every contract.</p>`;
       if(pending.hq){const ci=pending.ci;save.broken.push(ci);save.ops.forEach(o=>{if(o.corp===ci)o.alive=false;});save.city.forEach(c=>{if(c.owner===ci){c.level=Math.max(1,c.level-1);c.attack=false;}});
         notes+=`<p style="color:#ff4fd8"><b>${CORPS[ci]} is broken.</b> Its headquarters is yours, its operatives are finished and its remaining districts are leaderless.</p>`;
@@ -1714,12 +1769,17 @@ function endMission(win,reason){
   // a district left under attack while you were elsewhere is lost
   save.city.forEach((c,i)=>{if(c.attack&&i!==pending.idx){c.owner=c.attacker;c.attack=false;notes+=`<p style="color:#ff6b6b">${c.name} was left undefended and fell to ${CORPS[c.attacker]}.</p>`;}});
   const inc=income();net+=inc;lines.push(['District income',inc]);
-  save.credits=Math.max(0,save.credits+net);save.turn++;
+  save.credits=Math.max(0,save.credits+net);save.turn++;if(save.burn>0&&!sold)save.burn--;
   // rivals push back against a district you hold (never headquarters)
   const mine=save.city.map((c,i)=>i).filter(i=>i>0&&save.city[i].owner===YOU);
   const live=CORPS.map((c,i)=>i).filter(i=>!save.broken.includes(i));
   if(mine.length&&live.length&&R()<.2+.08*mine.length){const c=save.city[pick(mine)];c.attack=true;c.attacker=pick(live);c.atype=pick(['holdout','purge']);c.alevel=c.level;
     notes+=`<p style="color:#ff9f43">${CORPS[c.attacker]} is moving on ${c.name}. Defend it next or lose it.</p>`;}
+  if(save.raid){const rc=CORPS[save.raid.ci],ks=Object.keys(save.base).filter(k=>save.base[k]>0);
+    if(ks.length){const k=pick(ks);save.base[k]--;notes+=`<p style="color:#ff6b6b">While you were out, ${rc} ransacked the safehouse: the ${k} has lost a level.</p>`;}
+    else{const c=Math.min(save.credits,300);save.credits-=c;notes+=`<p style="color:#ff6b6b">While you were out, ${rc} turned the safehouse over and took ${c} cr.</p>`;}save.raid=null;}
+  else if(win&&!pending.defend&&save.turn>3&&live.length&&!save.city.some(c=>c.attack)&&(G.heatLv>=2||sold)&&R()<.55){save.raid={ci:pick(live),level:Math.max(2,pending.level)};
+    notes+=`<p style="color:#ff6b6b"><b>${CORPS[save.raid.ci]} has traced the squad home.</b> A raid on the safehouse is coming. Defend it from the city screen before your next contract, or lose part of it.</p>`;}
   if(save.turn%4===0){save.city.forEach(c=>{if(c.owner!==YOU)c.level++;});notes+='<p>Rival security budgets are up: every hostile district is one threat level harder.</p>';}
   const head=win?'<h1>CONTRACT <em>COMPLETE</em></h1>':reason?`<h1>CONTRACT <em>FAILED</em></h1><p>${reason}</p>`:'<h1>SQUAD <em>LOST</em></h1><p>Every agent you sent is down.</p>';
   pending=null;selD=-1;persist();const rp=replayHTML();
@@ -1728,8 +1788,8 @@ function endMission(win,reason){
 }
 
 /* ---------- settings: volume, text size, colour-blind markers, key bindings ---------- */
-let cfg={vol:.8,mus:1,txt:1,cb:false,keys:{}},rebindK=null,setOpen=false;try{Object.assign(cfg,JSON.parse(localStorage.getItem('blackout_cfg'))||{});}catch(e){}
-const ACTS=[['1','Select agent 1'],['2','Select agent 2'],['3','Select agent 3'],['4','Select agent 4'],['f','Whole squad'],['g','Grenade at cursor'],['0','Grenade type'],['h','Medkit'],['q','Override machine'],['e','Board / exit vehicle'],['z','Breacher ability'],['x','Ghost ability'],['c','Hacker ability'],['v','Medic ability'],['r','Stim'],['j','Hold fire'],['b','Drag body'],['y','Sway'],['u','Overdrive'],['i','Overwatch'],[';','Take high ground'],['/','Ping'],['[','Formation'],[']','Crouch'],['p','Pause'],['t','Slow-motion'],[' ','Centre on squad'],['w','Pan up'],['a','Pan left'],['s','Pan down'],['d','Pan right'],[',','Turn view left'],['.','Turn view right'],['o','2x speed'],['k','Auto-pause'],['l','Effects'],['m','Mute'],['n','Music']];
+let cfg={vol:.8,mus:1,txt:1,cb:false,voice:true,keys:{}},rebindK=null,setOpen=false;try{Object.assign(cfg,JSON.parse(localStorage.getItem('blackout_cfg'))||{});}catch(e){}
+const ACTS=[['1','Select agent 1'],['2','Select agent 2'],['3','Select agent 3'],['4','Select agent 4'],['f','Whole squad'],['g','Grenade at cursor'],['0','Grenade type'],['h','Medkit'],['q','Override machine'],['e','Board / exit vehicle'],['z','Breacher ability'],['x','Ghost ability'],['c','Hacker ability'],['v','Medic ability'],['r','Stim'],['j','Hold fire'],['b','Drag body'],['y','Sway'],['u','Overdrive'],['i','Overwatch'],[';','Take high ground'],['/','Ping'],['[','Formation'],[']','Crouch'],["'",'Plan, then go together'],['p','Pause'],['t','Slow-motion'],[' ','Centre on squad'],['w','Pan up'],['a','Pan left'],['s','Pan down'],['d','Pan right'],[',','Turn view left'],['.','Turn view right'],['o','2x speed'],['k','Auto-pause'],['l','Effects'],['m','Mute'],['n','Music']];
 const bound=d=>cfg.keys[d]||d,kname=k=>k===' '?'Space':k.toUpperCase();
 function kmap(k){for(const a of ACTS)if(bound(a[0])===k)return a[0];return ACTS.some(a=>a[0]===k)?'':k;}
 const UCOL0=Object.assign({},UCOL),UCB={guard:'#e69f00',officer:'#cc79a7',heavy:'#d55e00',rocketeer:'#f0e442',sniper:'#b8860b',shield:'#e6c36a',elite:'#8a6d1f'};
@@ -1739,7 +1799,8 @@ function setHTML(){if(!setOpen)return`<p><button onclick="setOpen=true;showBrief
   const sl=(k,l)=>`${l} <input type="range" min="0" max="1" step="0.05" value="${cfg[k]}" style="vertical-align:middle" onchange="cfg.${k}=+this.value;cfgSave()">`;
   return`<div style="border:1px solid #1d5f73;padding:8px 12px;margin:8px 0"><h2 style="margin-top:0">SETTINGS <button onclick="setOpen=false;rebindK=null;showBrief()">close</button></h2>
     <p>${sl('vol','Sound')} &nbsp; ${sl('mus','Music')} &nbsp; Text size: ${[1,1.15,1.3].map(v=>`<button class="${cfg.txt===v?'on':''}" onclick="cfg.txt=${v};cfgSave();showBrief()">${Math.round(v*100)}%</button>`).join('')}
-    &nbsp; <button class="${cfg.cb?'on':''}" onclick="cfg.cb=!cfg.cb;cfgSave();showBrief()">Colour-blind markers</button> <small>hostiles in orange and yellow with a white triangle overhead</small></p>
+    &nbsp; <button class="${cfg.cb?'on':''}" onclick="cfg.cb=!cfg.cb;cfgSave();showBrief()">Colour-blind markers</button> <small>hostiles in orange and yellow with a white triangle overhead</small> &nbsp; <button class="${cfg.voice?'on':''}" onclick="cfg.voice=!cfg.voice;if(!cfg.voice&&window.speechSynthesis)speechSynthesis.cancel();cfgSave();showBrief()">Spoken radio</button> <small>the handler and agents say their lines aloud</small></p>
+    <p><small><b>Controller:</b> left stick moves the pointer, right stick pans, A orders or selects, X whole squad, Y grenade, B hold fire, bumpers switch agent, left trigger slow-motion, right trigger the selected agent's ability, d-pad up and down zoom, left and right turn the view, Start pause, Back plan mode, stick clicks centre and overdrive.</small></p>
     <p><b>Keys</b> <small>click one, then press the new key (Esc cancels). If the key is taken, the two swap. The in-game key list still shows the defaults.</small><br>
     ${ACTS.map(a=>`<button class="${rebindK===a[0]?'on':''}" style="min-width:178px;text-align:left" onclick="rebindK='${a[0]==="'"?"\\'":a[0]}';showBrief()">${a[1]}: <b style="color:${bound(a[0])!==a[0]?'#ffc857':'#7df9ff'}">${rebindK===a[0]?'press a key…':kname(bound(a[0]))}</b></button>`).join('')}
     <br><button onclick="cfg.keys={};cfgSave();showBrief()">Reset keys</button></p></div>`;}
@@ -1756,7 +1817,7 @@ const BANTER={start:['Feed is live. I have eyes on all four of you.','You are on
   low:['I am hit bad.','Need a medkit over here.','Armour is gone, I am bleeding.'],
   op:['Careful. That operative has a file thicker than yours.','A named one is on site. Do not let them walk away.'],
   opdead:['Confirmed. Their board will be writing a eulogy tonight.','That one will not be back. Take the weapon.'],
-  room:['Compound ahead. One door, unless you make another.']};
+  room:['Building ahead. You will not see inside until someone opens a door.','Compound ahead. Doors, unless you make your own.']};
 function chat(ev,who){if(!G||!G.chat||(G.chatCd[ev]||0)>G.time)return;G.chatCd[ev]=G.time+(['first','start','extract','op','room','opdead'].includes(ev)?9999:22);
   G.chat.push({who:who||HANDLER,tx:pick(BANTER[ev]),life:7});if(G.chat.length>3)G.chat.shift();}
 const TUT=[
@@ -1776,7 +1837,9 @@ function tutStep(){G.tutC=[cam.x,cam.y,cam.z];G.tutT=G.time;tutDraw();}
 // runs every frame of play, paused or not
 function extras(dt){
   if(G.tut!=null){if(TUT[G.tut][2]()){sfx('ok');G.tut++;if(G.tut>=TUT.length)tutEnd();else tutStep();}}
+  if(mut('nopause')&&(paused||slow)&&!G.done){paused=false;slow=false;if(!(G.npT>G.time)){G.npT=G.time+4;say('New Game+ rule: no pause and no slow-motion.');}}
   if(paused||G.done)return;
+  offerTick(dt);
   for(const c of G.chat)c.life-=dt;G.chat=G.chat.filter(c=>c.life>0);
   // one frame a second for the replay
   G.recT=(G.recT||0)+dt;if(G.recT>=1){G.recT=0;const r=G.rec||(G.rec=[]);if(r.length<1500){const f=[];for(const u of G.units){if(u.dead||u.static||u.inCar||u.fly)continue;if(u.kind==='agent')f.push(u.x*4|0,u.y*4|0,u.idx);else if(foe(u)&&u.vis)f.push(u.x*4|0,u.y*4|0,u.elite?5:4);}r.push(f);}}
@@ -1825,11 +1888,11 @@ function replayDraw(){const c=$('rep');if(!c||!miniBase)return;const m=c.getCont
 let realSave=null;
 function seeded(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function today(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
-function daily(){const key=today();let s=7;for(const ch of key)s=(s*31+ch.charCodeAt(0))>>>0;rng=seeded(s);
+function daily(C){const key=C?'challenge':today();let s=7;for(const ch of key)s=(s*31+ch.charCodeAt(0))>>>0;if(C)s=C.seed;rng=seeded(s);
   realSave=save;save=newSave();['shotgun','rifle','smg','smg'].forEach((w,i)=>{save.agents[i].weapon=w;save.agents[i].owned.push(w);});
   save.tech={turret:true,smoke:true};save.gad={turret:1,smoke:1};save.tutDone=true;
-  const ci=ri(0,CORPS.length-1);pending={idx:-1,daily:key,defend:false,type:pick(TYPES),level:4,ci,corp:CORPS[ci],name:'Daily contract',district:'',mods:rollMods(1),side:pick(Object.keys(SIDES)),rival:-1};
-  curLvl=4;initAudio();startMission();rng=Math.random;}
+  const ci=ri(0,CORPS.length-1);pending={idx:-1,daily:key,defend:false,type:pick(TYPES),level:C?C.lvl:4,ci,corp:CORPS[ci],name:C?'Challenge contract':'Daily contract',district:'',mods:rollMods(1),side:pick(Object.keys(SIDES)),rival:-1};
+  if(C)pending.ch=C;curLvl=pending.level;initAudio();startMission();rng=Math.random;}
 // endless run: a standard squad, districts that get harder and stack more conditions, one life, a running score
 function endless(){const old=save.endless||{},E=old.on?old:(save.endless={on:true,wave:0,score:0,best:old.best||0});E.wave++;persist();const w=E.wave,df=save.diff;
   realSave=save;save=newSave();save.diff=df;['shotgun','rifle','smg','smg'].forEach((k,i)=>{const a=save.agents[i];a.weapon=k;a.owned.push(k);a.lvl=Math.min(6,1+(w>>1));});
@@ -1847,7 +1910,7 @@ function endlessHTML(){const E=save.endless||{};return`<p><button onclick="initA
 function endDaily(win,reason){state='result';$('hud').style.display='none';tutDraw();const o=$('overlay');o.style.display='flex';
   const alive=agents().length,sd=SIDES[pending.side],sok=win&&sd&&sideOK(pending.side),tb=win?Math.max(0,Math.round(600-G.time)):0;
   const lines=[['Contract '+(win?'complete':'failed'),win?1000:0],['Hostiles neutralised ('+G.stats.kills+')',G.stats.kills*20],['Agents standing ('+alive+')',alive*150],['Speed',tb],['Kept the heat at QUIET',win&&G.heatLv===0?300:0],['Bonus: '+(sd?sd[0].toLowerCase():'none'),sok?sd[1]:0],['Civilian casualties ('+G.stats.civ+')',-G.stats.civ*75]];
-  const score=Math.max(0,lines.reduce((s,l)=>s+l[1],0)),key=pending.daily,rep=replayHTML();if(pending.endless)return endEndless(win,score,lines,rep,reason);
+  const score=Math.max(0,lines.reduce((s,l)=>s+l[1],0)),key=pending.daily,rep=replayHTML();if(pending.endless)return endEndless(win,score,lines,rep,reason);if(pending.ch)return endCh(win,score,lines,rep,reason);
   save=realSave;realSave=null;const prev=save.daily&&save.daily.key===key?save.daily.best:0;save.daily={key,best:Math.max(prev,score)};pending=null;persist();
   o.innerHTML=`<div class="panel"><h1>DAILY <em>${key}</em></h1>${reason?`<p>${reason}</p>`:''}<table>${lines.map(l=>`<tr><td>${l[0]}</td><td class=cr>${l[1]}</td></tr>`).join('')}
     <tr><td><b>Score</b></td><td class=cr><b>${score}</b></td></tr></table><p>Your best today: <b class=cr>${save.daily.best}</b>. Everyone gets the same map, enemies and squad on the same date, so send this to compare:<br>
@@ -2066,7 +2129,7 @@ function netEv(e){if(net.role==='host'&&net.up&&net.ev.length<300)net.ev.push(e)
 const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
 const ncode=d=>btoa(JSON.stringify(d)),ndec=s=>JSON.parse(atob(s.replace(/\s+/g,'')));
 function gather(pc){return new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const t=setTimeout(r,3500);pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r();}});});}
-function netClose(){try{for(const q of net.peers){if(q.dc)q.dc.close();q.pc.close();}if(net.pend)net.pend.pc.close();if(net.dc)net.dc.close();if(net.pc)net.pc.close();}catch(e){}
+function netClose(){voiceOff(true);try{for(const q of net.peers){if(q.dc)q.dc.close();q.pc.close();}if(net.pend)net.pend.pc.close();if(net.dc)net.dc.close();if(net.pc)net.pc.close();}catch(e){}
   if(net.peer){try{net.peer.destroy();}catch(e){}net.peer=null;}net.room='';
   const g=net.role==='guest';net.peers=[];net.pend=null;net.pc=net.dc=null;net.role=null;net.up=false;net.code='';net.ev=[];net.np=2;if(g)guestOut('Disconnected.');}
 // leaving the page tells the others straight away instead of waiting for a timeout
@@ -2080,13 +2143,13 @@ const RCH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();const q=document.createElement('script');q.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';q.onload=()=>res();q.onerror=()=>rej(new Error('could not reach the room service'));document.head.appendChild(q);});}
 function peerDC(conn){const dc={send:x=>conn.send(x),close:()=>{try{conn.close();}catch(e){}}};conn.on('open',()=>dc.onopen&&dc.onopen());conn.on('data',d=>dc.onmessage&&dc.onmessage({data:d}));conn.on('close',()=>dc.onclose&&dc.onclose());return dc;}
 async function roomHost(){if(net.role!=='host')netClose();if(net.peer)return;net.role='host';net.note='Opening a room…';netUI();
-  try{await loadPeer();let code='';for(let i=0;i<5;i++)code+=RCH[Math.random()*RCH.length|0];const pr=net.peer=new Peer('blkout-'+code);
+  try{await loadPeer();let code='';for(let i=0;i<5;i++)code+=RCH[Math.random()*RCH.length|0];const pr=net.peer=new Peer('blkout-'+code);vcHook(pr);
     pr.on('open',()=>{net.room=code;net.note='';netUI();});
-    pr.on('connection',conn=>{if(net.peers.length>=3){conn.on('open',()=>conn.close());return;}hostWire({pc:{close(){try{conn.close();}catch(e){}}},dc:null,up:false},peerDC(conn));});
+    pr.on('connection',conn=>{if(net.peers.length>=3){conn.on('open',()=>conn.close());return;}hostWire({pc:{close(){try{conn.close();}catch(e){}}},dc:null,up:false,pid:conn.peer},peerDC(conn));});
     pr.on('error',e=>{net.note='Room service problem ('+e.type+'). You can still use manual codes below.';if(!net.room&&!net.peers.length){net.role=null;try{pr.destroy();}catch(x){}net.peer=null;}netUI();});}
   catch(e){net.note='Rooms are unavailable: '+e.message+'. Use manual codes below.';net.role=null;netUI();}}
 async function roomJoin(code,again){code=(code||'').trim().toUpperCase();if(!again)rejoinN=0;if(code.length>=4)lastRoom=code;if(code.length<4){net.note='Type the room code first.';netUI();return;}netClose();net.role='guest';net.note='Joining room '+code+'…';netUI();
-  try{await loadPeer();const pr=net.peer=new Peer();
+  try{await loadPeer();const pr=net.peer=new Peer();vcHook(pr);
     pr.on('open',()=>{const conn=pr.connect('blkout-'+code,{reliable:true,serialization:'json'});net.pc={close(){try{pr.destroy();}catch(e){}}};netWire(peerDC(conn));});
     pr.on('error',e=>{net.note=e.type==='peer-unavailable'?'No room with that code. Check it with the host.':'Room service problem ('+e.type+'). Try manual codes.';net.role=null;try{pr.destroy();}catch(x){}net.peer=null;netUI();});}
   catch(e){net.note='Rooms are unavailable: '+e.message+'. Use manual codes below.';net.role=null;netUI();}}
@@ -2099,14 +2162,14 @@ async function netHost(){if(net.role!=='host')netClose();if(net.peers.length>=3|
 async function netJoin(code){netClose();net.role='guest';net.note='Making a reply code…';netUI();try{const pc=net.pc=new RTCPeerConnection(ICE);pc.ondatachannel=e=>netWire(e.channel);await pc.setRemoteDescription(ndec(code));await pc.setLocalDescription(await pc.createAnswer());await gather(pc);net.code=ncode(pc.localDescription);net.note='';}catch(e){net.note='That code did not work. Copy the whole host code and try again.';net.role=null;}netUI();}
 async function netAccept(code){try{await net.pend.pc.setRemoteDescription(ndec(code));net.note='Connecting…';}catch(e){net.note='That reply code did not work. Copy the whole thing and try again.';}netUI();}
 function hostRoster(){net.up=net.peers.length>0;net.np=net.peers.length+1;if((net.vs||0)>=net.np)net.vs=0;const key=net.np+':'+(net.vs||0);if(net.ownK!==key||!net.own){net.ownK=key;net.own=ownDef();}
-  net.peers.forEach((q,i)=>netSend({t:'you',slot:i+1,np:net.np,own:net.own,vs:net.vs||0,ag:save.agents.map((a,j)=>a?a.name+' '+CLASSES[j].cls:null)},q));}
+  net.peers.forEach((q,i)=>netSend({t:'you',slot:i+1,np:net.np,own:net.own,vs:net.vs||0,vp:[net.peer?net.peer.id:null].concat(net.peers.map(p=>p.pid||null)),ag:save.agents.map((a,j)=>a?a.name+' '+CLASSES[j].cls:null)},q));vcSync();}
 function hostWire(q,dc){q.dc=dc;q.pc.onconnectionstatechange=()=>{if(q.pc.connectionState==='failed'||q.pc.connectionState==='closed')dc.onclose();};
   dc.onopen=()=>{q.up=true;q.seen=Date.now();if(net.pend===q){net.pend=null;net.code='';}net.peers.push(q);hostRoster();net.note='';netUI();if(state==='play'&&G&&!G.done)netInit(q);};
   dc.onclose=()=>{const i=net.peers.indexOf(q);if(i<0)return;net.peers.splice(i,1);hostRoster();net.note='A player disconnected.';if(G&&state==='play')say('A player disconnected.');netUI();};
   dc.onmessage=e=>{q.seen=Date.now();try{const m=unchunk(e.data),sl=net.peers.indexOf(q)+1;if(m&&m.t==='c'&&sl)netExec(m.m,sl);else if(m&&m.t==='pick'&&sl)netPick(m.i|0,sl);}catch(err){console.error('net',err);}};}
 function netWire(dc){net.dc=dc;dc.onopen=()=>{net.up=true;net.seen=Date.now();net.note='';netUI();};
   dc.onclose=()=>{if(net.dc!==dc)return;net.dc=null;net.up=false;net.role=null;net.code='';{const again=lastRoom&&rejoinN<3;guestOut(again?'Connection lost. Rejoining room '+lastRoom+'…':'The host disconnected.');if(again){rejoinN++;const r=lastRoom;setTimeout(()=>{if(!net.role&&lastRoom===r)roomJoin(r,true);},2500);}}};
-  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
+  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];net.vp=m.vp||[];vcSync();rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
 // small pieces: the room service refuses any single message over about 16 KB
 function dcSend(dc,s){const C=9000;try{if(s.length<C){dc.send(s);return;}const id=(Math.random()*1e9|0).toString(36),n=Math.ceil(s.length/C);for(let i=0;i<n;i++)dc.send('#'+id+':'+i+':'+n+':'+s.substr(i*C,C));}catch(e){}}
 function netSend(o,peer){if(!net.role)return;const s=JSON.stringify(o);if(net.role==='host'){for(const q of peer?[peer]:net.peers)if(q.up)dcSend(q.dc,s);}else if(net.up)dcSend(net.dc,s);}
@@ -2139,9 +2202,9 @@ function netTick(dt){if(net.role!=='host'||!net.up||!G)return;net.t+=dt;if(net.t
   for(const u of G.units){if(!net.known.has(u.nid)||u.kind==='agent'){net.known.add(u.nid);U.push({f:serN(u,true)});continue;}
     if(u.static&&u.passive&&u.kind!=='cam'&&net.last.get(u.nid)===u.hp)continue;net.last.set(u.nid,u.hp);
     const e={n:u.nid,x:r2(u.x),y:r2(u.y),v:DK.map(k=>r2(u[k])),p:u.path&&u.path.length?1:0};if(u.inCar)e.ic=u.inCar.nid;if(u.lock)e.lk=u.lock.nid;if(u.held)e.hd=u.held.nid;if(u.pass&&u.pass.length)e.ps=u.pass.map(p=>p.nid);U.push(e);}
-  const g={};for(const k of['time','heat','heatLv','dark','phase','timer','prog','msg','msgT','alarm','hackCd','od','odT','bolt','rain','type','side','vsB','vsNote','vsNT','intelT','noPanel'])g[k]=r2(G[k]);
+  const g={};for(const k of['time','heat','heatLv','dark','phase','timer','prog','msg','msgT','alarm','hackCd','od','odT','bolt','rain','type','side','vsB','vsNote','vsNT','intelT','noPanel','sync','lz','lzOn','truce'])g[k]=r2(G[k]);
   const m={t:'s',ids:G.units.map(u=>u.nid),U,g,drops:G.drops,nades:G.nades,rockets:G.rockets,smokes:G.smokes,fires:G.fires||[],downed:G.downed,chat:G.chat,floats:G.floats||[],ev:net.ev,paused,slow,sup:[save.grenades,save.medkits,save.stims,save.gad,save.credits]};
-  if(net.slowT>=1){net.slowT=0;m.sl={corpses:G.corpses,wrecks:G.wrecks,scorch:G.scorch,darkS:G.darkS};}
+  if(net.slowT>=1){net.slowT=0;m.sl={corpses:G.corpses,wrecks:G.wrecks,scorch:G.scorch,darkS:G.darkS,cas:(G.cas||[]).slice(-150),pools:G.pools||[]};}
   net.ev=[];netSend(m);}
 function netExec(m,slot){if(state!=='play'||!G||G.done)return;if(net.vs&&slot===net.vs){vsExec(m);return;}const sv={x:cam.x,y:cam.y,z:cam.z,form,rot,mx:mouse.x,my:mouse.y,nt:nadeT,sel:agents().map(u=>[u,u.sel])};
   cam.x=m.cam[0];cam.y=m.cam[1];cam.z=m.cam[2];form=m.form|0;setAng(+m.rot||0);mouse.x=W/2+m.mx;mouse.y=H/2+m.my;nadeT=m.nt;for(const u of G.units)if(u.kind==='agent')u.sel=m.sel.includes(u.idx)&&ownIdx(u.idx,slot);net.remote=slot;
@@ -2184,7 +2247,7 @@ function netHTML(){const ta='width:100%;box-sizing:border-box;height:54px;backgr
   else h+=`<p><b>Quick room:</b> <button onclick="roomHost()">Create a room</button> or <input id="rcode" maxlength="5" placeholder="CODE" style="width:70px;background:#0c1a24;color:#ffc857;border:1px solid #1d5f73;font:bold 14px Consolas,monospace;padding:4px;text-transform:uppercase;letter-spacing:2px"> <button onclick="roomJoin($('rcode').value)">Join room</button><br><small>Uses the free public PeerJS matchmaking service to introduce the browsers; play itself still goes directly between you.</small></p>
     <p><b>Manual codes</b> (no outside service beyond address lookup): <button onclick="netHost()">Host a game</button> or paste a host's code here and <button onclick="netJoin($('ncode').value)">Join</button><br><textarea id="ncode" placeholder="host code" style="${ta}"></textarea><br>
     <small>Everyone opens this page. The host makes a code for each guest, each guest answers with a reply code, and the browsers then talk directly: no account and no game server. A public address-lookup (STUN) server is used once per player to find a route. Very strict networks may refuse the connection.</small></p>`;
-  return h+(net.up?pickHTML():'')+(net.role==='host'&&net.room?inviteHTML():'')+(net.note?`<p style="color:#ffc857">${net.note}</p>`:'');}
+  return h+voiceHTML()+(net.up?pickHTML():'')+(net.role==='host'&&net.room?inviteHTML():'')+(net.note?`<p style="color:#ffc857">${net.note}</p>`:'');}
 {const s0=startMission;startMission=function(){s0();if(net.role==='host'&&net.up)netInit();};
  const e0=endMission;endMission=function(w,r){const had=!!pending,c0=save.credits;e0(w,r);if(had&&net.role==='host'&&net.up)netSend({t:'end',html:$('overlay').innerHTML,share:w?Math.max(0,Math.round((save.credits-c0)*.25)):0,mod:w?pick(Object.keys(WMODS)):null});};}
 addEventListener('visibilitychange',()=>{if(document.hidden)midSave();});addEventListener('pagehide',midSave);
@@ -2284,7 +2347,7 @@ function frame(now){
   const raw=(now-lastT)/1000,dt=Math.min(.05,raw);lastT=now;
   // a dense screen that cannot keep up drops back to standard resolution
   if((DPR>1||fxOn)&&state==='play'&&!document.hidden){slowF=raw>.034&&raw<.5?slowF+1:Math.max(0,slowF-1);if(slowF>90){slowF=0;if(fxOn)fxOn=false;else{DPR=1;resize();}}}
-  if(state==='play'&&G){ownSel();
+  if(state==='play'&&G){ownSel();padTick(raw);
     const sp=600*dt/cam.z;
     if(keys.a||keys.arrowleft)cam.x-=sp;if(keys.d||keys.arrowright)cam.x+=sp;if(keys.w||keys.arrowup)cam.y-=sp;if(keys.s||keys.arrowdown)cam.y+=sp;
     if(keys[',']||keys['.'])rotT+=(keys['.']?1:-1)*1.8*raw;
@@ -2294,11 +2357,126 @@ function frame(now){
     if(net.role==='guest')guestTick(dt);else{
     if(!paused){const hs=G.slowT>0;if(hs)G.slowT-=dt;update(dt*spd*(slow?.25:1)*(hs?.25:1));if(fast&&!slow&&!hs&&!G.done)update(dt*spd);}
     extras(dt);netTick(raw);}
-    drawHud(dt);
+    drawHud(dt);speakTick();
   }
   musicTick();
   render();requestAnimationFrame(frame);
 }
+
+/* ---------- planning, safehouse raids, offers, new game+, challenge codes ---------- */
+let plan={entry:0,day:0,prep:''},ngSel=[],chNote='';
+const PREP={bribe:['Bribed guard',120,'the guard nearest your entry point fights for you'],power:['Cut power',150,'the district starts in a 30 second blackout'],stash:['Weapon stash',100,'a supply crate and a heavy weapon wait at your entry point']};
+const ENTRY=['Top-left','Top-right','Bottom-left','Bottom-right'];
+const MUT={heat:['Hot streets','heat builds twice as fast'],nopause:['No time out','no tactical pause and no slow-motion'],duo:['Two-agent teams','only your first two agents deploy'],glass:['Glass squad','agents have 40% less health'],elite:['Veterans','every district is two threat levels higher']};
+function mut(k){return!!(save&&save.ngp&&save.ngp.mut.includes(k));}
+function planHTML(c){if(net.role==='guest'&&net.up)return'';const b=(on,js,l,t)=>`<button class="${on?'on':''}" title="${t||''}" onclick="${js};showBrief()">${l}</button>`;
+  return`<p><b style="color:#ffc857">Plan the approach</b><br>Entry and pickup corner (as the minimap shows it): ${ENTRY.map((n,i)=>b(plan.entry===i,'plan.entry='+i,n)).join('')}<br>
+    Time: ${b(!plan.day,'plan.day=0','Night')}${b(!!plan.day,'plan.day=1','Daylight +15% pay','no shadows to hide in: stealth is much harder')}${(c.mods||[]).includes('day')?' <small>this district is a daylight job either way</small>':''}<br>
+    Preparation: ${b(!plan.prep,"plan.prep=''",'None')}${Object.keys(PREP).map(k=>b(plan.prep===k,"plan.prep='"+k+"'",PREP[k][0]+' <span class=cr>'+PREP[k][1]+'</span>',PREP[k][2])).join('')} <small>${plan.prep?PREP[plan.prep][2]+'; paid when you deploy':''}</small></p>`;}
+function applyPlan(){const p={entry:plan.entry|0,prep:''};if(plan.day&&!pending.mods.includes('day'))pending.mods=pending.mods.concat('day');
+  if(plan.prep&&save.credits>=PREP[plan.prep][1]){save.credits-=PREP[plan.prep][1];p.prep=plan.prep;}pending.plan=p;}
+function missionSetup(){const p=pending.plan;
+  if(p&&p.prep==='bribe'){let b=null,bd=1e9;for(const u of G.units)if(u.kind==='guard'&&u.team===1){const d=dist(u,G.start);if(d<bd){bd=d;b=u;}}
+    if(b){b.team=0;b.sway=600;b.alert=false;b.sus=0;b.path=[];b.route=null;b.x=G.start.x+1.3;b.y=G.start.y+1.3;say('Your bribed guard is waiting at the entry point.');}}
+  if(p&&p.prep==='power')blackout(30,'Power cut on schedule');
+  if(p&&p.prep==='stash'){G.drops.push({x:G.start.x+1.2,y:G.start.y-.8,key:'supply'});G.drops.push({x:G.start.x-1,y:G.start.y+1.3,key:pick(['rocket','minigun','rail','lance'])});}
+  if(mut('glass'))for(const a of agents()){a.maxhp=Math.round(a.maxhp*.6);a.hp=a.maxhp;}
+  if(pending.raid)raidSetup();spoke=[];}
+function statusHTML(){let h='';const g=save.ngp;
+  if(g)h+=`<p style="color:#ff4fd8"><small><b>New Game+ ${g.n}</b>${g.mut.length?': '+g.mut.map(k=>MUT[k][0]+' ('+MUT[k][1]+')').join('; ')+'. Payouts +'+20*g.mut.length+'%.':' with no rule twists.'}</small></p>`;
+  if(save.burn>0)h+=`<p style="color:#ff9f43"><small>Reputation burned: contracts pay 20% less for ${save.burn} more.</small></p>`;return h;}
+function ngHTML(){return`<p><b style="color:#ff4fd8">NEW GAME+</b> <small>Start the campaign again in a harder city and keep your squad, safehouse, mods and tech. Pick any rule twists; each adds 20% to every payout.</small><br>${Object.keys(MUT).map(k=>`<button class="${ngSel.includes(k)?'on':''}" title="${MUT[k][1]}" onclick="ngTog('${k}')">${MUT[k][0]}</button>`).join('')} <button onclick="ngPlus()">Start New Game+${ngSel.length?' with '+ngSel.length+' twist'+(ngSel.length>1?'s':''):''}</button></p>`;}
+function ngTog(k){const i=ngSel.indexOf(k);if(i<0)ngSel.push(k);else ngSel.splice(i,1);showBrief();}
+function ngPlus(ok){if(!ok&&!confirm('Start New Game+? The city resets; your squad and safehouse carry over.'))return;const o=save;save=newSave();
+  for(const k of['agents','base','mods','bonds','tech','gad','bp','fallen','diff','grenades','medkits','stims','rival','tutDone','autoP','endless','daily'])if(o[k]!==undefined)save[k]=o[k];
+  save.tier=o.tier+1;save.ngp={n:((o.ngp&&o.ngp.n)||0)+1,mut:ngSel.slice()};save.ops=genOps();save.city=genCity(save.tier);ngSel=[];selD=-1;persist();showBrief();}
+// safehouse raid: a holdout at home, with your facilities fighting alongside you
+function raidHTML(){const r=save.raid;if(!r)return'';const b=save.base;return`<div style="border:2px solid #ff4f4f;padding:8px 12px;margin:8px 0"><h2 style="margin-top:0;color:#ff6b6b">SAFEHOUSE RAID INBOUND</h2>
+  <p>${CORPS[r.ci]} has found the safehouse and is sending threat ${r.level} strike teams. Hold the core for 100 seconds. What you have built fights with you: <b>${2+b.workshop}</b> sentry turrets (two, plus one per workshop level), <b>${b.barracks}</b> house guards (one per barracks level), <b>${b.clinic}</b> extra medkits (clinic)${b.intel?' and the whole block mapped (intel)':''}. You get 20 seconds to take positions before the first wave. Nobody is lost for good defending home.<br>
+  <b style="color:#ff9f43">Take any other contract first and the safehouse loses a facility level.</b><br><button class="big ${squadAlive()&&!(net.role==='guest'&&net.up)?'':'no'}" onclick="raid()">DEFEND THE SAFEHOUSE</button></p></div>`;}
+function raid(){const r=save.raid;if(!r||!squadAlive()||(net.role==='guest'&&net.up))return;
+  pending={idx:-1,raid:true,defend:false,type:'holdout',level:r.level,ci:r.ci,corp:CORPS[r.ci],name:'Safehouse raid',district:'the safehouse',mods:[],side:null,rival:-1};curLvl=r.level;initAudio();startMission();}
+function raidSetup(){const b=save.base,rl=G.relay;if(!rl)return;G.wave=20;G.rivT=0;G.start={x:rl.x,y:rl.y};
+  const farSpot=(p,a,z)=>{for(let k=0;k<60;k++){const an=R()*6.283,d=a+R()*(z-a),x=p.x+Math.cos(an)*d,y=p.y+Math.sin(an)*d;if(walkable(x,y)&&walkClear(p.x,p.y,x,y))return{x,y};}return{x:p.x,y:p.y};};
+  agents().forEach(a=>{const p=farSpot(rl,1,2.5);a.x=p.x;a.y=p.y;a.path=[];});
+  for(let i=0;i<2+b.workshop;i++){const p=farSpot(rl,1.5,4);G.units.push(mkUnit({team:0,kind:'turret',x:p.x,y:p.y,hp:120,maxhp:120,speed:0,w:EW.turret,dm:1.4}));}
+  for(let i=0;i<b.barracks;i++){const e=spawnEnemy('guard',farSpot(rl,1,3),curLvl);e.team=0;e.sway=900;e.alert=false;e.route=null;}
+  save.medkits+=b.clinic;if(b.intel)for(let j=1;j<N;j+=3)for(let i=1;i<N;i+=3)reveal(i,j,3);
+  const[ix,iy]=iso(rl.x,rl.y);cam.x=ix;cam.y=iy;say('Safehouse raid: 20 seconds before the first wave. Get into position.');}
+function endRaid(win,reason){tutDraw();state='result';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';const r=save.raid||{ci:pending.ci},lines=[];let sum=0,notes='';
+  if(win){sum=250+G.stats.kills*20;lines.push(['Salvage from the strike teams ('+G.stats.kills+' down)',sum]);notes+=`<p style="color:#3ddc84">The safehouse held. ${CORPS[r.ci]} will think twice before trying that again.</p>`;}
+  else{const ks=Object.keys(save.base).filter(k=>save.base[k]>0);if(ks.length){const k=pick(ks);save.base[k]--;notes+=`<p style="color:#ff6b6b">The core is gone and part of the ${k} with it: that facility has lost a level.</p>`;}else{const c=Math.min(save.credits,300);sum=-c;lines.push(['Looted from the safehouse',-c]);}}
+  for(const u of agents()){const a=save.agents[u.idx];if(!a)continue;a.rec=a.rec||{c:0,k:0};a.rec.k+=u.kills||0;a.xp+=20+(win?40:0)+10*(u.kills||0);while(a.lvl<6&&a.xp>=100*a.lvl){a.xp-=100*a.lvl;a.lvl++;a.pts++;notes+=`<p style="color:#ffc857">${a.name} reached level ${a.lvl}.</p>`;}}
+  notes+='<p><small>Anyone who went down defending home was patched up by the house medics: no deaths and no injuries.</small></p>';
+  save.credits=Math.max(0,save.credits+sum);save.raid=null;pending=null;selD=-1;persist();const rp=replayHTML();
+  o.innerHTML=`<div class="panel"><h1>SAFEHOUSE <em>${win?'HELD':'OVERRUN'}</em></h1>${reason&&!win?`<p>${reason}</p>`:''}<table>${lines.map(l=>`<tr><td>${l[0]}</td><td class=cr>${l[1]>=0?'+':''}${l[1]}</td></tr>`).join('')}</table>${notes}${rp}<button class="big" onclick="showBrief()">BACK TO THE CITY</button></div>`;replayDraw();}
+// mid-contract offer: the target pays you to walk away
+function offerTick(dt){
+  if(G.offT==null)G.offT=(pending&&!pending.daily&&!pending.raid&&!pending.hq&&!pending.defend&&G.tut==null&&curLvl>=2&&G.type!=='rescue'&&G.type!=='holdout'&&net.role!=='guest'&&R()<.45)?30+R()*40:1e9;
+  if(G.time>G.offT&&G.phase==='main'&&!G.offer){G.offT=1e9;G.offer={t:25,pay:Math.round(cpay(pending)*.07)*10};sfx('hack');G.chat.push({who:HANDLER,tx:pending.corp+' is on the line. They will pay '+G.offer.pay+' credits if you walk away right now. Your call.',life:12});if(G.chat.length>3)G.chat.shift();}
+  if(G.offer){G.offer.t-=dt;if(G.offer.t<=0||G.phase!=='main')G.offer=null;}}
+function offerYes(){const o=G&&G.offer;if(!o||net.role==='guest')return;G.offer=null;G.betray=o.pay;G.phase='extract';G.timer=0;G.truce=9999;
+  for(const u of G.units){if(u.team===1){u.alert=false;u.calm=0;u.sus=0;u.seen=null;u.look=null;}if(u.kind==='agent')u.forced=null;}sfx('ok');say('Deal struck. '+pending.corp+' security stands down: walk to the green zone and do not shoot.');}
+function offerNo(){if(G&&G.offer&&net.role!=='guest'){G.offer=null;od(25);say('Offer refused. The job stands.');}}
+function offerLine(){const o=G.offer;return o&&pending&&net.role!=='guest'?`<br><span style="color:#ff4fd8"><b>OFFER (${Math.ceil(o.t)}s):</b> ${pending.corp} pays <b>${o.pay} cr</b> if you abandon the contract. You keep the money but not the district, and your clients pay 20% less for three contracts.</span><br><button style="pointer-events:auto" onpointerdown="offerYes()">Take the money</button> <button style="pointer-events:auto" onpointerdown="offerNo()">Refuse</button>`:'';}
+// challenge codes: a seed, a threat level and the score to beat
+const chCode=(C,score)=>'BP-'+C.seed.toString(36).toUpperCase()+'-'+C.lvl+'-'+score;
+function chParse(t){const m=/BP-([0-9A-Z]+)-(\d+)-(\d+)/i.exec(t||'');if(!m)return null;const seed=parseInt(m[1],36),lvl=clamp(+m[2],1,10);return seed>0&&seed<4e9?{seed,lvl,their:+m[3]}:null;}
+function challenge(lvl){daily({seed:1+(Math.random()*2e9|0),lvl:lvl||4,their:null});}
+function chPlay(t){const C=chParse(t);if(!C){chNote='That is not a challenge code. They look like BP-1A2B3C-4-1250.';showBrief();return;}chNote='';initAudio();daily(C);}
+function endCh(win,score,lines,rep,reason){const C=pending.ch;save=realSave;realSave=null;pending=null;const code=chCode(C,score);
+  const vs=C.their==null?'':score>C.their?`<p style="color:#3ddc84"><b>You beat their ${C.their} by ${score-C.their}.</b> Send your code back so they can try again.</p>`:score===C.their?`<p style="color:#ffc857"><b>Dead level at ${score}.</b></p>`:`<p style="color:#ff6b6b"><b>Their ${C.their} stands: you are ${C.their-score} short.</b></p>`;
+  $('overlay').innerHTML=`<div class="panel"><h1>CHALLENGE <em>${win?'COMPLETE':'FAILED'}</em></h1>${reason?`<p>${reason}</p>`:''}<table>${lines.map(l=>`<tr><td>${l[0]}</td><td class=cr>${l[1]}</td></tr>`).join('')}
+    <tr><td><b>Score</b></td><td class=cr><b>${score}</b></td></tr></table>${vs}<p>Send this code. Whoever enters it on their city screen plays the same map, enemies and standard squad at threat ${C.lvl}, and has to beat ${score}:<br>
+    <input readonly onclick="this.select()" style="width:100%;box-sizing:border-box;background:#0c1a24;color:#ffc857;border:1px solid #1d5f73;font:bold 16px Consolas,monospace;padding:6px;letter-spacing:1px" value="${code}"></p>${rep}
+    <button class="big" onclick="showBrief()">BACK TO THE CITY</button> <button onclick="initAudio();daily({seed:${C.seed},lvl:${C.lvl},their:${C.their}})">Try again</button></div>`;replayDraw();}
+
+/* ---------- spoken radio, controller, voice chat ---------- */
+let spoke=[];
+function speak(who,tx){if(!cfg.voice||muted||!window.speechSynthesis||speechSynthesis.pending)return;
+  try{const u=new SpeechSynthesisUtterance(String(tx).replace(/<[^>]+>/g,'')),vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)),i=Math.max(0,save.agents.findIndex(a=>a&&a.name===who));
+    if(vs.length)u.voice=vs[(who===HANDLER?0:1+i)%vs.length];u.pitch=who===HANDLER?.75:[.6,1.5,1.05,1.3][i];u.rate=1.1;u.volume=clamp(cfg.vol,0,1);speechSynthesis.speak(u);}catch(e){}}
+function speakTick(){if(!G||!G.chat)return;for(const c of G.chat){const k=c.who+'|'+c.tx;if(!spoke.includes(k)){spoke.push(k);if(spoke.length>6)spoke.shift();speak(c.who,c.tx);}}}
+let pad={t:0,b:[],on:false};
+function padTick(dt){let gp=null;try{for(const g of navigator.getGamepads?navigator.getGamepads():[])if(g&&g.connected&&g.buttons.length>=10){gp=g;break;}}catch(e){}
+  if(pad.t>0)pad.t-=dt;if(!gp){pad.on=false;return;}
+  const ax=i=>Math.abs(gp.axes[i]||0)>.2?gp.axes[i]:0,dn=i=>!!(gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>.5)),hit=i=>{const p=dn(i),was=pad.b[i];pad.b[i]=p;return p&&!was;};
+  if(!pad.on){pad.on=true;mouse.x=W/2;mouse.y=H/2;pad.t=6;say('Controller connected: left stick aims, A orders, X whole squad. The full layout is under SETTINGS.');}
+  const lx=ax(0),ly=ax(1);if(lx||ly){mouse.x=clamp(mouse.x+lx*900*dt,0,W);mouse.y=clamp(mouse.y+ly*900*dt,0,H);mouse.on=true;pad.t=5;}
+  cam.x+=ax(2)*700*dt/cam.z;cam.y+=ax(3)*700*dt/cam.z;
+  if(pad.t>0){if(mouse.x<6)cam.x-=500*dt/cam.z;if(mouse.x>W-6)cam.x+=500*dt/cam.z;if(mouse.y<6)cam.y-=500*dt/cam.z;if(mouse.y>H-6)cam.y+=500*dt/cam.z;}
+  if(dn(12))cam.z=clamp(cam.z*(1+dt),.5,2);if(dn(13))cam.z=clamp(cam.z*(1-dt),.5,2);
+  if(hit(14))rotT-=Math.PI/4;if(hit(15))rotT+=Math.PI/4;
+  if(hit(0)){pad.t=5;clickAt(mouse.x,mouse.y,false);}
+  if(hit(1))doKey('j');if(hit(2))doKey('f');if(hit(3))doKey('g');
+  const cyc=d=>{const a=agents().filter(u=>!u.inCar&&ownIdx(u.idx,mySlot())).sort((p,q)=>p.idx-q.idx);if(!a.length)return;const i=a.findIndex(u=>u.sel),n=a[((i<0?0:i+d)+a.length)%a.length];agents().forEach(u=>u.sel=false);n.sel=true;const[x,y]=iso(n.x,n.y);cam.x=x;cam.y=y;};
+  if(hit(4))cyc(-1);if(hit(5))cyc(1);
+  if(hit(6))doKey('t');if(hit(7)){const u=selected()[0];if(u)doKey('zxcv'[u.idx]);}
+  if(hit(8))doKey("'");if(hit(9))doKey(paused?'enter':'p');if(hit(10))doKey(' ');if(hit(11))doKey('u');}
+// voice: players in a quick room ring each other directly; holding \ opens your microphone
+let vc={on:false,stream:null,calls:{},au:{},open:false,talk:false,made:{}};
+const vcLive=()=>vc.on&&(vc.open||vc.talk);
+function vcMute(){if(vc.stream)vc.stream.getAudioTracks().forEach(t=>t.enabled=vc.open||vc.talk);}
+function vcIds(){const me=net.peer&&net.peer.id;return(net.role==='host'?net.peers.map(q=>q.pid):net.vp||[]).filter(id=>id&&id!==me);}
+function vcPlay(id,st){let a=vc.au[id];if(!a){a=vc.au[id]=new Audio();a.autoplay=true;}a.srcObject=st;const p=a.play();if(p&&p.catch)p.catch(()=>{});}
+function vcWire(c,out){const id=c.peer,old=vc.calls[id];if(old&&old!==c){try{old.close();}catch(e){}}vc.calls[id]=c;c._mine=!!vc.stream;if(out)vc.made[id]=Date.now();
+  c.on('stream',s=>vcPlay(id,s));c.on('close',()=>{if(vc.calls[id]===c)delete vc.calls[id];});c.on('error',()=>{});}
+function vcHook(pr){pr.on('call',c=>{const id=c.peer;
+  // both rang each other in the same moment: the call from the lower id stands
+  if(vc.on&&vc.made[id]&&Date.now()-vc.made[id]<3000&&pr.id<id){try{c.close();}catch(e){}return;}
+  try{c.answer(vc.stream||undefined);}catch(e){return;}vcWire(c,false);});}
+function vcSync(){if(!vc.on||!net.peer||!vc.stream)return;for(const id of vcIds()){const c=vc.calls[id];if(c&&c._mine)continue;try{const n=net.peer.call(id,vc.stream);if(n)vcWire(n,true);}catch(e){}}}
+async function voiceOn(){if(!net.peer){net.note='Voice chat needs a quick room.';netUI();return;}if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){net.note='This browser will not give the page a microphone here.';netUI();return;}
+  try{vc.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});}catch(e){net.note='Microphone not available: '+(e.message||e.name);netUI();return;}
+  vc.on=true;vcMute();vcSync();net.note='';netUI();}
+function voiceOff(full){if(vc.stream)vc.stream.getTracks().forEach(t=>t.stop());
+  if(full){for(const id in vc.calls){try{vc.calls[id].close();}catch(e){}}for(const id in vc.au)vc.au[id].srcObject=null;vc.calls={};vc.au={};}
+  else for(const id in vc.calls)vc.calls[id]._mine=false;
+  vc.on=false;vc.stream=null;vc.open=false;vc.talk=false;vc.made={};if(!full)netUI();}
+function voiceHTML(){if(!net.up)return'';if(!net.peer)return'<p><small>Voice chat works in quick rooms, not with manual codes.</small></p>';
+  return vc.on?`<p style="color:#3ddc84"><b>Voice on.</b> Hold <kbd>\\</kbd> to talk, or <button class="${vc.open?'on':''}" onclick="vc.open=!vc.open;vcMute();netUI()">Open mic</button> <button onclick="voiceOff()">Turn my microphone off</button> <small>You still hear the others either way. Headphones stop echo.</small></p>`
+    :`<p><button onclick="voiceOn()">Turn on voice chat</button> <small>Talk to the other players straight from the browser; it will ask for the microphone. You hear anyone who has theirs on even if yours is off.</small></p>`;}
+function vcHud(){return vc.on?`<span style="color:${vcLive()?'#ff4f4f':'#7aa'}">${vcLive()?'MIC LIVE':touchUI?'mic muted':'mic muted · hold \\'}</span> &nbsp; `:'';}
 showTitle();requestAnimationFrame(frame);
 </script>
 </body>
