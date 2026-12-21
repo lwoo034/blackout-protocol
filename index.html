@@ -27,6 +27,13 @@
   #help{position:absolute;right:14px;bottom:172px;background:rgba(5,10,18,.6);padding:4px 6px;font-size:11px;color:#6a8a94;text-align:right;line-height:1.5}
   #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(8,14,26,.92),rgba(2,3,6,.98))}
   .hostview *{pointer-events:none}
+  .tabs{position:sticky;top:-20px;background:#070b13;z-index:3;padding:6px 0;border-bottom:1px solid #1d5f73;margin-bottom:8px}
+  .tabs button{font-weight:bold;letter-spacing:1px;padding:6px 12px}
+  .dock{position:sticky;bottom:-20px;background:#070b13;z-index:3;padding:2px 0 14px;border-top:1px solid #1d5f73;margin-top:10px}
+  .panel[data-tab="contract"] .tb:not([data-t="contract"]),.panel[data-tab="squad"] .tb:not([data-t="squad"]),.panel[data-tab="base"] .tb:not([data-t="base"]),.panel[data-tab="coop"] .tb:not([data-t="coop"]),.panel[data-tab="more"] .tb:not([data-t="more"]){display:none}
+  #guide{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,3,6,.88);z-index:50}
+  #gbtn{position:absolute;left:50%;transform:translateX(-50%);top:6px;background:rgba(5,10,18,.7);border:1px solid #1d5f73;color:#7df9ff;font-size:11px;padding:2px 8px;cursor:pointer;pointer-events:auto}
+  .sw{display:inline-block;width:14px;height:14px;cursor:pointer;margin-right:3px;vertical-align:middle;border:2px solid transparent}
   .panel{width:min(980px,94vw);max-height:94vh;overflow:auto;border:1px solid #1d5f73;background:#070b13;padding:20px 26px;box-shadow:0 0 40px #4de8ff22}
   h1{margin:0;font-size:34px;letter-spacing:6px;color:#4de8ff;text-shadow:0 0 14px #4de8ff88}
   h1 em{color:#ff4fd8;font-style:normal;text-shadow:0 0 14px #ff4fd888}
@@ -61,7 +68,7 @@
     #cards{left:6px;bottom:6px;gap:4px;right:112px}
     .card{padding:3px 5px;font-size:10px}.card.all{width:40px}
     #mini{right:6px;bottom:6px;width:96px;height:96px}
-    .panel{padding:10px 12px;width:96vw;max-height:96vh;box-sizing:border-box}
+    .panel{padding:10px 12px;width:96vw;max-height:96vh;box-sizing:border-box}.tabs{top:-10px}.dock{bottom:-10px}.tabs button{padding:6px 7px;letter-spacing:0}
     h1{font-size:20px;letter-spacing:3px}.city{grid-template-columns:repeat(2,1fr)}
     button.big{font-size:14px;padding:10px 16px}
   }
@@ -82,6 +89,7 @@
 <canvas id="c"></canvas>
 <div id="hud" style="display:none">
   <div id="obj"></div>
+  <div id="gbtn" onpointerdown="event.stopPropagation();guide(1)">? HOW DO I… (F1)</div>
   <div id="res"></div>
   <div id="ctx"></div>
   <div id="tut"></div>
@@ -329,14 +337,22 @@ function genMap(){
     // a building you can walk into: two rooms joined by a doorway, a door at each end, and a roof that lifts while you are inside
     if(Math.max(w,h)>=6&&Math.min(w,h)>=5&&rooms.filter(r=>r.roof).length<2&&R()<.5){
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const c=g[y][x],wall=x===x0||x===x1||y===y0||y===y1;c.edge=false;c.hue=hue;c.t=wall?1:2;c.h=1;if(!wall){c.in=true;c.roof=true;}}
-      let cx,cy;
+      let cx,cy,upR=null;
       if(w>=h){const pc=ri(x0+2,x1-2),gy=ri(y0+1,y1-1);for(let y=y0+1;y<y1;y++)if(y!==gy){const c=g[y][pc];c.t=1;c.in=false;c.roof=false;}
         const big=pc-x0-1>=x1-pc-1,a=big?x0+1:pc+1,b=big?pc-1:x1-1;cx=(a+b+1)/2;cy=(y0+y1+1)/2;
-        for(const dx of[x0,x1]){const dy=ri(y0+1,y1-1);g[dy][dx].t=2;g[dy][dx].in=true;}}
+        const two=R()<.75,ue=big?x1:x0;
+        if(two){const u0=big?pc+1:x0+1,u1=big?x1-1:pc-1;for(let y=y0+1;y<y1;y++)for(let x=u0;x<=u1;x++){g[y][x].hi=true;g[y][x].up=true;}
+          for(let y=y0;y<=y1;y++)for(let x=(big?pc:x0);x<=(big?x1:pc);x++)if(g[y][x].t===1)g[y][x].h=2;
+          g[gy][pc].st=true;g[R()<.5?y0:y1][ri(u0,u1)].win=true;upR={x:(u0+u1+1)/2,y:(y0+y1+1)/2};}
+        for(const dx of[x0,x1]){const dy=ri(y0+1,y1-1);if(two&&dx===ue){g[dy][dx].win=true;}else{g[dy][dx].t=2;g[dy][dx].in=true;}}}
       else{const pc=ri(y0+2,y1-2),gx=ri(x0+1,x1-1);for(let x=x0+1;x<x1;x++)if(x!==gx){const c=g[pc][x];c.t=1;c.in=false;c.roof=false;}
         const big=pc-y0-1>=y1-pc-1,a=big?y0+1:pc+1,b=big?pc-1:y1-1;cy=(a+b+1)/2;cx=(x0+x1+1)/2;
-        for(const dy of[y0,y1]){const dx=ri(x0+1,x1-1);g[dy][dx].t=2;g[dy][dx].in=true;}}
-      rooms.push({x0,y0,x1,y1,cx,cy,roof:true,ra:1});continue;}
+        const two=R()<.75,ue=big?y1:y0;
+        if(two){const u0=big?pc+1:y0+1,u1=big?y1-1:pc-1;for(let y=u0;y<=u1;y++)for(let x=x0+1;x<x1;x++){g[y][x].hi=true;g[y][x].up=true;}
+          for(let y=(big?pc:y0);y<=(big?y1:pc);y++)for(let x=x0;x<=x1;x++)if(g[y][x].t===1)g[y][x].h=2;
+          g[pc][gx].st=true;g[ri(u0,u1)][R()<.5?x0:x1].win=true;upR={x:(x0+x1+1)/2,y:(u0+u1+1)/2};}
+        for(const dy of[y0,y1]){const dx=ri(x0+1,x1-1);if(two&&dy===ue){g[dy][dx].win=true;}else{g[dy][dx].t=2;g[dy][dx].in=true;}}}
+      rooms.push({x0,y0,x1,y1,cx,cy,roof:true,ra:1,up:upR});continue;}
     // a walled compound: low walls, a floor you can walk on, one door
     if(w>=5&&h>=5&&rooms.length<3&&R()<.35){
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const c=g[y][x],wall=x===x0||x===x1||y===y0||y===y1;c.edge=false;c.hue=hue;c.t=wall?1:2;c.h=1;if(!wall)c.in=true;}
@@ -455,16 +471,16 @@ const SPECS=[
  [['sabot','Saboteur','EMP reaches 10 tiles and stuns soldiers for 4s. Level 6: machines stay down 11s.'],['ctrl','Controller','Override recharges in 7s. Level 6: in 4s.']],
  [['surgeon','Surgeon','The healing aura is twice as strong and wider. Level 6: Revive recharges a third faster.'],['combat','Combat medic','+25 HP and +20% damage. Level 6: +15% damage more.']]];
 const spec=(i,k)=>{const a=save.agents[i];return a&&a.spec===k?(a.lvl>=6?2:1):0;};
-function pickSpec(i,k){const a=save.agents[i];if(!a||a.spec||a.lvl<3)return;a.spec=k;persist();showBrief();}
+function pickSpec(i,k){if(kit('pickSpec',i,k))return;const a=save.agents[i];if(!a||a.spec||a.lvl<3)return;a.spec=k;persist();showBrief();}
 function mkAgent(i,x,y){const a=save.agents[i],p=a.perks,hp=100+30*a.armor+(i===0?40:0)+35*spec(i,'jugger')+(spec(i,'combat')?25:0)+25*p.hp+5*(a.lvl-1)-20*inj(a,'lung')+20*tr(a,'tough')-10*tr(a,'reckless');
-  return mkUnit({team:0,kind:'agent',idx:i,name:a.name,x,y,hp,maxhp:hp,speed:(i===1?4.3:3.7)*(1+[0,.15,.25][spec(i,'scout')])*(1+.1*p.spd)*(1-.12*inj(a,'leg'))*(1+.08*tr(a,'quick')),w:agentWeapon(a),dm:(1+.15*p.dmg)*(1+[0,.2,.35][spec(i,'assault')||spec(i,'combat')])*(1+.15*tr(a,'reckless')),owl:tr(a,'owl'),bonds:[0,1,2,3].filter(j=>j!==i&&(save.bonds[bondKey(i,j)]||0)>=3),kills:0,cov:false,sel:true});}
+  return mkUnit({team:0,kind:'agent',idx:i,name:a.name,x,y,hp,maxhp:hp,speed:(i===1?4.3:3.7)*(1+[0,.15,.25][spec(i,'scout')])*(1+.1*p.spd)*(1-.12*inj(a,'leg'))*(1+.08*tr(a,'quick')),w:agentWeapon(a),dm:(1+.15*p.dmg)*(1+[0,.2,.35][spec(i,'assault')||spec(i,'combat')])*(1+.15*tr(a,'reckless')),owl:tr(a,'owl'),bonds:[0,1,2,3].filter(j=>j!==i&&(save.bonds[bondKey(i,j)]||0)>=3),kills:0,cov:false,sel:true,tint:ICOL[a.col]&&a.col?ICOL[a.col]:null});}
 function coverOf(t,from){
   if(t.static||t.veh||t.fly)return null;const dx=from.x-t.x,dy=from.y-t.y,d=Math.hypot(dx,dy)||1;
   for(const c of G.units){const car=c.veh&&!c.fly&&!c.pass.length;if((c.kind!=='crate'&&!car)||c.dead)continue;const cx=c.x-t.x,cy=c.y-t.y,cd=Math.hypot(cx,cy);
     if(cd<(car?1.5:1.1)&&cd>0&&(cx*dx+cy*dy)/(cd*d)>.4)return c;}
   return null;
 }
-function heat(a){if(G.dark>0)a*=.3;if(a>0&&mut('heat'))a*=2;if(G.noPanel&&a>0)a*=.5;if(G.storm&&a>0)a*=.6;G.heat=Math.min(100,G.heat+a);}
+function heat(a){if(G.dark>0)a*=.3;if(a>0&&mut('heat'))a*=2;if(G.noPanel&&a>0)a*=.5;if(G.storm&&a>0)a*=.6;if(G.trn!=null&&a>0)a*=.5;G.heat=Math.min(100,G.heat+a);}
 function respond(lv,quiet){
   const l=agents()[0];if(!l)return;const m=curLvl,D=DIFF[save.diff],at={x:l.x,y:l.y};if(!quiet)chat('heat'+lv);
   const send=(kind,p)=>{const e=spawnEnemy(kind,p,m);e.reinf=true;e.alert=true;e.calm=45;e.last=at;return e;};
@@ -536,6 +552,7 @@ function startMission(){
       if(blk.length<3||!blk.some(([bx,by])=>G.grid[by][bx].edge))continue;
       blk.forEach(([bx,by],k)=>{const c=G.grid[by][bx];c.t=2;c.hi=true;c.deck=true;G.plats.push({x:bx,y:by,deck:k>0});});made++;}
     if(made)paintMap(G.grid,G.xs,G.ys);}
+  G.stairs=[];for(const r of G.rooms)if(r.roof){let first=true;for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){const c=G.grid[y][x];if(c.up&&c.t===2){G.plats.push({x,y,deck:!first,up:true});first=false;}if(c.st&&c.t===2)G.stairs.push({x,y});}}
   {let dn=0;save.agents.forEach((a,i)=>{if(a&&!(mut('duo')&&dn>=2)){dn++;G.deployed.push(i);G.units.push(mkAgent(i,G.start.x-.5+(i%2)*.9,G.start.y-.5+(i>>1)*.9));}});}
   const mods=pending.mods||[],curfew=mods.includes('curfew');G.rain=mods.includes('rain');G.side=pending.side;
   for(let i=0;i<Math.max(3,n((4+2*m)*(curfew?1.3:1)));i++)spawnEnemy('guard',farSpot(G.start,10),m);
@@ -578,6 +595,7 @@ function startMission(){
     for(let i=0;i<2;i++){const e=spawnEnemy(i&&m>=3?'heavy':'guard',{x:r.x0+1.5+i*(r.x1-r.x0-2),y:r.y0+1.5+i*(r.y1-r.y0-2)},m);e.route=null;}
     if(r.roof)for(let k=0;k<4;k++){const x=ri(r.x0+1,r.x1-1),y=ri(r.y0+1,r.y1-1);if(G.grid[y][x].t!==2||Math.hypot(x+.5-r.cx,y+.5-r.cy)<1.2)continue;
       if(k<3)G.units.push(mkUnit({team:3,kind:'crate',static:true,passive:true,x:x+.5,y:y+.5,hp:110,maxhp:110,speed:0,w:null}));else{const e=spawnEnemy('guard',{x:x+.5,y:y+.5},m);e.route=null;}}
+    if(r.roof&&r.up&&m>=2){const e=spawnEnemy('guard',{x:r.up.x,y:r.up.y},m);e.route=null;}
     G.drops.push({x:r.cx+.6,y:r.cy,key:pick(['rifle','lance','rocket','minigun','rail','flamer'])});G.drops.push({x:r.cx-.6,y:r.cy+.4,key:'loot',val:250});G.drops.push({x:r.cx,y:r.cy-.7,key:'nade'});if(R()<.5)G.drops.push({x:r.cx+.5,y:r.cy+.8,key:'mod'});}
   if(!pending.daily)for(let i=0;i<2;i++){const p=farSpot(G.start,14);G.drops.push({x:p.x,y:p.y,key:'loot',val:150});}
   if(mods.includes('lockdown'))G.heat=30;
@@ -585,6 +603,7 @@ function startMission(){
   {const f=G.fog.getContext('2d');f.fillStyle='#04050a';f.fillRect(0,0,144,144);}
   if(!curfew)for(let i=0;i<14;i++){const p=farSpot(G.start,3);
     G.units.push(mkUnit({team:2,kind:'civ',x:p.x,y:p.y,hp:20,maxhp:20,speed:1.4,w:null,home:p,col:`hsl(${ri(0,360)},18%,${ri(40,62)}%)`}));}
+  streetSetup(curfew);
   spawnCar(farSpot(G.start,2,6,true),false);
   for(let i=0;i<4;i++)spawnCar(farSpot(G.start,7,0,true),false);
   if(!curfew)for(let i=0;i<4;i++)spawnCar(farSpot(G.start,6,0,true),true);
@@ -836,7 +855,8 @@ function aiAlly(u,dt){
 }
 function aiCiv(u,dt){
   if(u.panic>0)u.panic-=dt;
-  if(!u.path.length){u.wait-=dt;if(u.wait<=0||u.panic>0){u.wait=2+R()*6;const p=farSpot(u,2,u.panic>0?14:7);u.path=findPath(u.x,u.y,p.x,p.y);}}
+  if(witness(u,dt))return;
+  if(!u.path.length){u.wait-=dt;if(u.wait<=0||u.panic>0){u.wait=2+R()*6;const p=u.crowd&&!(u.panic>0)?farSpot(u.home,1,4):farSpot(u,2,u.panic>0?14:7);u.path=findPath(u.x,u.y,p.x,p.y);}}
   moveUnit(u,dt*(u.panic>0?2.6:1));
 }
 function aiVeh(u,dt){
@@ -854,7 +874,7 @@ function aiVeh(u,dt){
   else if(u.traffic){if(!u.path.length){u.wait-=dt;if(u.wait<=0){u.wait=1+R()*3;const p=farSpot(u,8,30,true);u.path=findPath(u.x,u.y,p.x,p.y);}}moveUnit(u,dt*.45);}
 }
 
-function update(dt){
+function update(dt){streetTick(dt);
   G.time+=dt;if(G.msgT>0)G.msgT-=dt;if(G.hackCd>0)G.hackCd-=dt;if(G.alarm>0)G.alarm-=dt;G.shake=Math.max(0,G.shake-28*dt);
   if(G.flashT>0)G.flashT-=dt;if(G.swayCd>0)G.swayCd-=dt;if(G.bolt>0)G.bolt-=dt;
   G.lampL=G.units.filter(u=>u.kind==='lamp');
@@ -1164,6 +1184,8 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{cam.z=clamp(cam.z*(e.deltaY<0?1.1:.9),.5,2);e.preventDefault();},{passive:false});
 addEventListener('keydown',e=>{
   if(rebindK){e.preventDefault();const x=e.key.toLowerCase();if(x!=='escape'&&x.length===1||x==='enter'||x==='backspace'){const o=ACTS.find(a=>bound(a[0])===x);if(o)cfg.keys[o[0]]=bound(rebindK);cfg.keys[rebindK]=x;}rebindK=null;cfgSave();showBrief();return;}
+  if(e.key==='F1'){e.preventDefault();guide(!guideOpen());return;}
+  if(guideOpen()){if(e.key==='Escape')guide(0);return;}
   if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName))return;
   if(e.shiftKey&&/^Digit[1-4]$/.test(e.code)&&state==='play'){call(+e.code[5]-1);return;}
   if(e.key==='\\'){if(vc.on&&!vc.talk){vc.talk=true;vcMute();}return;}
@@ -1173,7 +1195,7 @@ addEventListener('keydown',e=>{
   if(state!=='play')return;
   if(k===' ')e.preventDefault();doKey(k,e.shiftKey);
 });
-function doKey(k,shift){if(G.sync&&'grzxcv'.includes(k))shift=true;const e={shiftKey:shift};
+function doKey(k,shift){useK(k);if(G.sync&&'grzxcv'.includes(k))shift=true;const e={shiftKey:shift};
   if(net.role==='guest'&&vsMe()){if('1234'.includes(k)){netCmd({c:'key',k});return;}if(!' l-=_+mn,.'.includes(k))return;}
   if(net.role==='guest'){if(k==='k'||k==='o')return;if(!LOCALK.includes(k)){netCmd({c:'key',k,shift});return;}}
   (G.did||(G.did={}))[k]=1;
@@ -1337,8 +1359,9 @@ function muzzle(x,y){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(
 function drawUnit(u){
   if(u.wreck){drawVehShape(u.x,u.y,u.face,u.kind,['#0b0b0d','#131316','#1a1a1e','#222'],true);return;}
   if(u.plat){drawPlat(u);return;}
+  if(u.stair){drawStair(u);return;}
   if(u.door){drawDoor(u.door);return;}
-  if(u.roofT){const i=u.i,j=u.j,c=G.grid[j][i],hh=HU,P=[iso(i,j),iso(i+1,j),iso(i+1,j+1),iso(i,j+1)],sn=G.seen[j*N+i];ctx.globalAlpha=u.roofT.ra;ctx.fillStyle=sn?c.ct:'#090a11';
+  if(u.roofT){const i=u.i,j=u.j,c=G.grid[j][i],hh=c.up?HU*2:HU,P=[iso(i,j),iso(i+1,j),iso(i+1,j+1),iso(i,j+1)],sn=G.seen[j*N+i];ctx.globalAlpha=u.roofT.ra;ctx.fillStyle=sn?c.ct:'#090a11';
     poly(P[0][0],P[0][1]-hh,P[1][0],P[1][1]-hh,P[2][0],P[2][1]-hh,P[3][0],P[3][1]-hh);if(sn&&(i+j)%2===0){ctx.fillStyle='rgba(255,255,255,.035)';poly(P[0][0],P[0][1]-hh,P[1][0],P[1][1]-hh,P[2][0],P[2][1]-hh,P[3][0],P[3][1]-hh);}ctx.globalAlpha=1;return;}
   if(u.inCar)return;
   let[x,y]=iso(u.x,u.y);if(u.stag>0&&!u.static&&!u.veh){const k=Math.sin(u.stag/.2*3.14)*.2;[x,y]=iso(u.x+Math.cos(u.stagA)*k,u.y+Math.sin(u.stagA)*k);}if(!u.veh&&onHi(u))y-=12;
@@ -1384,7 +1407,7 @@ function drawUnit(u){
   ctx.fillStyle='rgba(0,0,0,.5)';ctx.beginPath();ctx.ellipse(x,y,8,4,0,0,6.283);ctx.fill();
   if(u.sel){ctx.strokeStyle='#4de8ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y,12,6,0,0,6.283);ctx.stroke();}
   const mech=u.kind==='bot'||u.kind==='turret';
-  let col=u.kind==='civ'?u.col:UCOL[u.kind];if(mech&&u.team===0)col='#27a862';if(u.team===4&&!mech)col='#1f9c8f';if(u.flash>0)col='#fff';
+  let col=u.kind==='civ'?u.col:UCOL[u.kind];if(mech&&u.team===0)col='#27a862';if(u.team===4&&!mech)col='#1f9c8f';if(u.kind==='agent'&&u.tint)col=u.tint;if(u.flash>0)col='#fff';
   const len=u.w?u.w.len||8:0;let tipx=x,tipy=y;
   if(u.kind==='turret'){ctx.fillStyle='#1b1d25';poly(x-9,y-3,x,y+2,x+9,y-3,x+9,y-9,x,y-4,x-9,y-9);ctx.fillStyle='#2a2d38';poly(x,y-13,x+9,y-9,x,y-4,x-9,y-9);
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y-14,6,0,6.283);ctx.fill();ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(x-1.5,y-16,2.5,0,6.283);ctx.fill();
@@ -1471,13 +1494,15 @@ function render(){
   const ub=[];const put=u=>{u._d=vsum(u.x,u.y);ub.push(u);};
   for(const w of G.wrecks)if(shown(w))put(w);
   for(const u of G.units)if(shown(u)&&!u.fly)put(u);
-  for(const p of G.plats||[])if(G.seen[p.y*N+p.x])ub.push({plat:true,x:p.x+.5,y:p.y+.5,_d:vsum(p.x+.5,p.y+.5)-.75});
+  for(const p of G.plats||[])if(G.seen[p.y*N+p.x])ub.push({plat:true,up:p.up,x:p.x+.5,y:p.y+.5,_d:vsum(p.x+.5,p.y+.5)-.75});
+  for(const p of G.stairs||[])if(G.seen[p.y*N+p.x])ub.push({stair:true,x:p.x,y:p.y,_d:vsum(p.x+.5,p.y+.5)-.75});
   if(G.term)ub.push({term:true,_d:vsum(G.term.x,G.term.y)});
   for(const q of G.doors||[])if(G.seen[q.y*N+q.x])ub.push({door:q,_d:vsum(q.x+.5,q.y+.5)-.6});
   for(const r of G.rooms)if(r.roof&&r.ra>.03)for(let j=r.y0+1;j<r.y1;j++)for(let i=r.x0+1;i<r.x1;i++)if(G.grid[j][i].roof&&G.grid[j][i].t===2)ub.push({roofT:r,i,j,_d:vsum(i+.5,j+.5)+.72});
   ub.sort((a,b)=>a._d-b._d);
   {let bi=0;const nb=blds.length;for(const u of ub){while(bi<nb&&blds[bi][2]<=u._d){drawB(blds[bi][0],blds[bi][1],vb);bi++;}if(u.term)drawTerm();else drawUnit(u);}
    for(;bi<nb;bi++)drawB(blds[bi][0],blds[bi][1],vb);}
+  drawTrain();
   if(fxOn){drawFlash();drawAir(vb);}
   // aircraft fly above the buildings
   for(const u of G.units){if(!u.fly||!shown(u))continue;const[x,y]=iso(u.x,u.y),h=y-72+Math.sin(G.time*3)*2,fl=u.flash>0,own=u.team===0;
@@ -1634,17 +1659,17 @@ const income=()=>save.city.reduce((s,d)=>s+(d.owner===YOU?d.income:0),0);
 const squadAlive=()=>save.agents.filter(a=>a).length;
 const recruitCost=()=>squadAlive()===0?0:350+100*save.tier;
 const agentHp=(a,i)=>100+30*a.armor+(i===0?40:0)+25*a.perks.hp+5*(a.lvl-1)-20*inj(a,'lung')+20*tr(a,'tough')-10*tr(a,'reckless');
-function heal(i,k){const a=save.agents[i];if(!a||!inj(a,k)||save.credits<healCost())return;save.credits-=healCost();a.inj=a.inj.filter(x=>x!==k);persist();showBrief();}
+function heal(i,k){if(kit('heal',i,k))return;const a=save.agents[i];if(!a||!inj(a,k)||save.credits<healCost())return;save.credits-=healCost();a.inj=a.inj.filter(x=>x!==k);persist();showBrief();}
 let selD=-1;
 function contractOf(i){const d=save.city[i];if(!d.op)d.op='Operation '+pick(OPA)+' '+pick(OPB);const ci=d.attack?d.attacker:d.owner;
   // a neighbouring district held by a different firm sends its own strike team
   let rival=-1;if(!d.attack)save.city.forEach((o,j)=>{if(rival<0&&adj(i,j)&&o.owner!==YOU&&o.owner!==ci)rival=o.owner;});
   return{idx:i,defend:d.attack,type:d.attack?d.atype:d.type,level:(d.attack?d.alevel:d.level+(isHQ(d)?2:0))+(mut('elite')?2:0),hq:!d.attack&&isHQ(d),ci,corp:CORPS[ci],name:d.op,district:d.name,mods:d.attack?[]:hqMods(d,ci),side:d.side,rival};}
 function showBrief(){
-  if(inviteRoom&&!net.role){const r=inviteRoom;inviteRoom='';setTimeout(()=>roomJoin(r),50);}
+  if(inviteRoom&&!net.role){const r=inviteRoom;inviteRoom='';tab='coop';setTimeout(()=>roomJoin(r),50);}
   state='brief';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';o.classList.remove('title');
   if(selD<0||!canHit(selD)){selD=save.city.findIndex(d=>d.attack);if(selD<0)selD=save.city.findIndex((d,i)=>canHit(i));}
-  if(net.role==='guest'&&net.up&&net.hb&&!net.mine){o.innerHTML=`<div class="panel"><h1>BLACKOUT <em>PROTOCOL</em></h1><p style="color:#4de8ff;border-left:3px solid #4de8ff;padding:4px 10px">You are looking at the <b>host's campaign</b>, live. The host makes the choices here, so tell them what you want. <button onclick="net.mine=1;showBrief()">Show my own campaign</button></p><div id="netbox">${netHTML()}</div><div class="hostview">${net.hb}</div><button class="big no">WAITING FOR THE HOST</button></div>`;return;}
+  if(net.role==='guest'&&net.up&&net.hb&&!net.mine){o.innerHTML=`<div class="panel" data-tab="${tab}"><h1>BLACKOUT <em>PROTOCOL</em></h1><p style="color:#4de8ff;border-left:3px solid #4de8ff;padding:4px 10px">You are looking at the <b>host's campaign</b>, live. The host picks the contract; you kit out your own agents on the SQUAD tab.${net.hs?' Host: contract <b>'+net.hs.turn+'</b>, credits <span class=cr>'+net.hs.credits+'</span>.':''} <button onclick="net.mine=1;showBrief()">Show my own campaign</button></p>${tabBar()}<section class="tb" data-t="coop"><div id="netbox">${netHTML()}</div></section><section class="tb" data-t="squad">${kitHTML()}</section><section class="tb" data-t="more"><p>The daily contract, endless run, settings and backups are on your own campaign screen. <button onclick="guide(1)">HOW DO I…? (F1)</button></p></section><div class="hostview">${net.hb}</div><div class="dock"><button class="big no">WAITING FOR THE HOST</button></div></div>`;return;}
   const won=save.city.every(d=>d.owner===YOU),D=DIFF[save.diff];
   const cards=save.city.map((d,i)=>{const mine=d.owner===YOU,hit=canHit(i),col=mine?'#3ddc84':OCOL[d.owner];
     return`<div class="dist ${hit?'hit':''} ${i===selD?'pick':''} ${d.attack?'atk':''}" style="border-color:${col}" ${hit?`onclick="pickD(${i})"`:''}>
@@ -1662,38 +1687,31 @@ function showBrief(){
     brief=`<h2>${c.defend?'DEFEND':'STRIKE'} ${c.district.toUpperCase()} — ${c.name.toUpperCase()}</h2>
       <p>${desc}<br>Type <b style="color:#4de8ff">${c.type.toUpperCase()}</b> &nbsp;|&nbsp; Threat <b>${c.level}</b> &nbsp;|&nbsp; Pays <span class=cr>${cpay(c)} cr</span> &nbsp;|&nbsp;
       ${c.defend?`<b style="color:#ff6b6b">Lose or ignore this and ${c.corp} takes the district.</b>`:`Win and the district is yours: <span class=cr>+${d.income} cr</span> after every contract.`}</p>${planHTML(c)}${c.hq?`<p style="color:#ff4fd8"><b>Headquarters assault.</b> Threat is two levels higher, extra heavy troopers hold the district, and ${c.corp}'s own four-strong elite squad is waiting: a juggernaut, a phantom, a disruptor and a surgeon, led by its surviving operatives. Win and ${c.corp} is finished: its operatives are gone, its other districts weaken and it stops attacking you.</p>`:''}${briefExtra(c,d)}`;}
-  const rows=[0,1,2,3].map(i=>{const a=save.agents[i],c=CLASSES[i];
-    if(!a){const rc=recruitCost();return`<tr><td><b>${i+1} — vacant</b> <span style="color:#4de8ff">${c.cls}</span></td><td colspan=2><button class="${save.credits<rc?'no':''}" onclick="recruit(${i})">Recruit a ${c.cls.toLowerCase()} <span class=cr>${rc||'free'}</span></button> <small>${c.desc}</small></td></tr>`;}
-    const ws=Object.keys(WEAPONS).filter(k=>!WEAPONS[k].sig||a.owned.includes(k)).map(k=>{const w=WEAPONS[k],own=a.owned.includes(k);
-      return`<button title="${WDESC[k]}" class="${a.weapon===k?'on':own?'':save.credits<w.cost?'no':''}" onclick="buyW(${i},'${k}')">${w.name}${own?'':' <span class=cr>'+w.cost+'</span>'}</button>`;}).join('');
-    const ac=300*(a.armor+1);
-    const pk=a.pts>0?`<br><small style="color:#ffc857">${a.pts} perk point${a.pts>1?'s':''} to spend:</small> `+Object.keys(PERKS).map(k=>a.perks[k]<2?`<button onclick="perk(${i},'${k}')">${PERKS[k]}</button>`:'').join(''):'';
-    const have=Object.keys(PERKS).filter(k=>a.perks[k]).map(k=>PERKS[k]+(a.perks[k]>1?' x2':'')).join(', ');
-    return`<tr><td title="${c.desc}"><b>${i+1} ${a.name}</b> <span style="color:#4de8ff">${c.cls}</span><br><small>Level ${a.lvl}${a.lvl<6?' · '+a.xp+'/'+100*a.lvl+' xp':' · MAX'} · ${agentHp(a,i)} HP · ${(a.rec&&a.rec.c)||0} contracts · ${(a.rec&&a.rec.k)||0} kills${have?'<br>'+have:''}${specHTML(a,i)}<br><span style="color:#b388ff" title="${TRAITS[a.trait][1]}">${TRAITS[a.trait][0]}: ${TRAITS[a.trait][1]}</span>${[0,1,2,3].filter(j=>j!==i&&save.agents[j]&&(save.bonds[bondKey(i,j)]||0)>=3).map(j=>'<br><span style="color:#4de8ff">Paired with '+save.agents[j].name+'</span>').join('')}</small>${(a.inj||[]).map(k=>`<br><small style="color:#ff9f43">${INJ[k][0]}: ${INJ[k][1]}</small> <button class="${save.credits<healCost()?'no':''}" onclick="heal(${i},'${k}')">Clinic <span class=cr>${healCost()}</span></button>`).join('')}</td><td>${ws}${pk}<br><small>Mods (${(a.mods||[]).length}/${modSlots()}):</small> ${(a.mods||[]).map((k,n)=>`<button class="on" title="${WMODS[k][1]} — click to remove" onclick="unfit(${i},${n})">${WMODS[k][0]} ×</button>`).join('')}${(a.mods||[]).length<modSlots()?[...new Set(save.mods)].map(k=>`<button title="${WMODS[k][1]}" onclick="fitMod(${i},'${k}')">+ ${WMODS[k][0]}</button>`).join(''):''}${!save.mods.length&&!(a.mods||[]).length?'<small>none found yet</small>':''}</td><td>${a.armor<5?`<button class="${save.credits<ac?'no':''}" onclick="buyA(${i})">Armour +30 <span class=cr>${ac}</span></button>`:'Armour MAX'}</td></tr>`;}).join('');
+  const rows=squadRows();
   const dbtn=Object.keys(DIFF).map(k=>`<button class="${save.diff===k?'on':''}" onclick="setDiff('${k}')">${DIFF[k].name}</button>`).join('');
   const ok=selD>=0&&squadAlive()>0;
-  o.innerHTML=`<div class="panel"><h1>BLACKOUT <em>PROTOCOL</em></h1>
+  o.innerHTML=`<div class="panel" data-tab="${tab}"><h1>BLACKOUT <em>PROTOCOL</em></h1>
     <p>Contract <b>${save.turn}</b> &nbsp;|&nbsp; Credits <span class=cr>${save.credits}</span> &nbsp;|&nbsp; Districts held <b>${save.city.filter(d=>d.owner===YOU).length}/12</b> &nbsp;|&nbsp; Income <span class=cr>+${income()}</span> per contract &nbsp;|&nbsp; Difficulty: ${dbtn} <small>${D.note}</small></p>
-    ${save.broken.length===CORPS.length?`<h2 style="color:#3ddc84">THE CITY IS YOURS</h2><p>All five firms are broken${won?' and every district answers to Kestrel':'; the leaderless districts are there for the taking'}. <button onclick="newCity()">Move on to a harder city</button></p>${ngHTML()}`:`<p><small>Firms broken: <b>${save.broken.length}/${CORPS.length}</b>. Take a firm's HEADQUARTERS to finish it.</small></p>`}
-    <p><button onclick="initAudio();daily()">DAILY CONTRACT ${today()}</button> <small>Same map, enemies and standard squad for everyone today; nothing carries over to the campaign. ${save.daily&&save.daily.key===today()?'Your best today: <b class=cr>'+save.daily.best+'</b>':'Not played today.'}</small>
+    ${tabBar()}<section class="tb" data-t="contract">${save.broken.length===CORPS.length?`<h2 style="color:#3ddc84">THE CITY IS YOURS</h2><p>All five firms are broken${won?' and every district answers to Kestrel':'; the leaderless districts are there for the taking'}. <button onclick="newCity()">Move on to a harder city</button></p>${ngHTML()}`:`<p><small>Firms broken: <b>${save.broken.length}/${CORPS.length}</b>. Take a firm's HEADQUARTERS to finish it.</small></p>`}
+    ${statusHTML()}${raidHTML()}${cityMap()}
+    <div class="city">${cards}</div>
+    ${brief}${storyHTML()}</section>
+    <section class="tb" data-t="more"><p><button onclick="guide(1)">HOW DO I…? (F1)</button> <small>searchable answers for every control and system, and what you have not tried yet</small></p>${backupHTML()}<p><button onclick="initAudio();daily()">DAILY CONTRACT ${today()}</button> <small>Same map, enemies and standard squad for everyone today; nothing carries over to the campaign. ${save.daily&&save.daily.key===today()?'Your best today: <b class=cr>'+save.daily.best+'</b>':'Not played today.'}</small>
     <br><b>Challenge a friend:</b> new map at threat ${[3,5,7].map(l=>`<button onclick="initAudio();challenge(${l})">${l}</button>`).join('')} or enter their code <input id="chc" placeholder="BP-…" style="width:150px;background:#0c1a24;color:#ffc857;border:1px solid #1d5f73;font:bold 13px Consolas,monospace;padding:4px;text-transform:uppercase"> <button onclick="chPlay($('chc').value)">Play it</button> <small>You both get the same map, enemies and standard squad; the higher score wins. You do not need to be online together.</small>${chNote?'<br><small style="color:#ff9f43">'+chNote+'</small>':''}
     <br>Game speed: ${SPDS.map(v=>`<button class="${v===spd?'on':''}" onclick="spd=${v};setSpd(0)">${Math.round(v*100)}%</button>`).join('')} <small>also <kbd>-</kbd> and <kbd>=</kbd> during a contract</small>
     &nbsp; <button class="${save.autoP?'on':''}" onclick="save.autoP=!save.autoP;persist();showBrief()">Auto-pause on contact</button>${midOK()?' &nbsp; <button onclick="initAudio();midLoad()">RESUME CONTRACT IN PROGRESS</button>':''}
     ${save.tutDone?' &nbsp; <button onclick="redoTut()">Tutorial on next deploy</button>':' &nbsp; <small style="color:#ffc857">The next deploy includes the tutorial.</small>'}</p>
-    ${statusHTML()}${endlessHTML()}${setHTML()}
-    ${raidHTML()}${cityMap()}
-    <div class="city">${cards}</div>
-    ${brief}${storyHTML()}
-    <div id="netbox">${netHTML()}</div>
-    ${rivalHTML()}<h2>SAFEHOUSE</h2>${baseHTML()}
-    <h2>BLACK MARKET</h2>${marketHTML()}
-    <h2>SQUAD AND ARMOURY</h2>
+    ${endlessHTML()}${setHTML()}</section>
+    <section class="tb" data-t="coop"><div id="netbox">${netHTML()}</div></section>
+    <section class="tb" data-t="base">${rivalHTML()}<h2>SAFEHOUSE</h2>${baseHTML()}
+    <h2>BLACK MARKET</h2>${marketHTML()}</section>
+    <section class="tb" data-t="squad"><h2>SQUAD AND ARMOURY</h2>
     <table>${rows}</table>
     <p>Squad supplies: Grenades <b>${save.grenades}</b> <button class="${save.credits<70?'no':''}" onclick="buyS('grenades',70)">+1 <span class=cr>70</span></button> <small>(topped up to 4 for free at every deploy)</small>
       &nbsp; Medkits <b>${save.medkits}</b> <button class="${save.credits<120?'no':''}" onclick="buyS('medkits',120)">+1 <span class=cr>120</span></button></p>
     ${techRow()}
     ${save.fallen.length?`<h2>MEMORIAL WALL</h2><div style="border-left:3px solid #56707c;padding:4px 10px;font-size:12px;line-height:1.7;color:#9ab">${save.fallen.map(f=>'† '+f).join('<br>')}</div>`:''}
-    <details><summary style="cursor:pointer;color:#7aa;font-size:12px">How it works</summary>
+    </section><section class="tb" data-t="more"><details><summary style="cursor:pointer;color:#7aa;font-size:12px">How it works</summary>
     <p><b style="color:#3ddc84">City:</b> strike any rival district next to one you hold. Districts you take pay income after every contract. Rivals hit back: a district marked UNDER ATTACK is lost unless you defend it as your next contract. Rival threat rises every fourth contract.<br>
     <b style="color:#ff6b6b">Squad:</b> ${D.perma?'an agent still down when the contract ends is either killed or left with a lasting injury. Survivors earn experience; each level gives +5 HP and a perk point.':'on this difficulty lost agents are re-cloned for 200 cr each. Survivors earn experience; each level gives +5 HP and a perk point.'} The medic can revive a downed agent during the contract.<br>
     <b style="color:#7df9ff">Blackout:</b> destroy the substation (yellow on the minimap) for 60s of darkness, or override it with <kbd>Q</kbd> for 30s. Turrets and bots shut down and soldiers can barely see.<br>
@@ -1705,23 +1723,137 @@ function showBrief(){
     <b style="color:#3ddc84">Sway:</b> <kbd>Y</kbd> turns nearby civilians and unaware or badly hurt guards to your side for a while.<br>
     <b style="color:#ff6b6b">Operatives:</b> each firm has two named elites. One that kills an agent or escapes wounded comes back a level stronger. Kill one and you keep their weapon.</p>
     <p><small>Known operatives: ${save.ops.filter(o=>o.alive).map(opLine).join('; ')||'none left alive'}</small></p></details>
-    ${net.role==='guest'&&net.up?'<button class="big no">WAITING FOR THE HOST</button>':`<button class="big ${ok?'':'no'}" onclick="deploy()">${squadAlive()?'DEPLOY':'RECRUIT FIRST'}</button>`} <button onclick="wipe()" style="float:right;margin-top:18px">Reset campaign</button></div>`;
+    <p><button onclick="wipe()">Reset campaign</button></p></section>
+    <div class="dock">${net.role==='guest'&&net.up?'<button class="big no">WAITING FOR THE HOST</button>':`<button class="big ${ok?'':'no'}" onclick="deploy()">${squadAlive()?'DEPLOY':'RECRUIT FIRST'}</button>`}${selD>=0&&tab!=='contract'?' <small>'+save.city[selD].name+' · threat '+contractOf(selD).level+'</small>':''}</div></div>`;
   if(net.role==='guest'&&net.up&&net.hb){const h=o.querySelector('h1');if(h)h.insertAdjacentHTML('afterend','<p style="color:#4de8ff;border-left:3px solid #4de8ff;padding:4px 10px">This is your own campaign. <button onclick="net.mine=0;showBrief()">Show the host\'s campaign</button></p>');}
   briefShare();
 }
 // guests see the host's city screen between contracts (view only)
 function briefShare(){if(net.role!=='host'||!net.peers.length)return;const src=document.querySelector('#overlay .panel');if(!src)return;const c=src.cloneNode(true);
-  c.querySelectorAll('#netbox,details,h1,button.big,script').forEach(e=>e.remove());c.querySelectorAll('button').forEach(b=>{if(/Reset campaign/.test(b.textContent))b.remove();else if(/^(DAILY CONTRACT|ENDLESS RUN|SETTINGS)/.test(b.textContent)){const q=b.closest('p');(q&&q!==c?q:b).remove();}});
+  c.querySelectorAll('#netbox,section[data-t="more"],section[data-t="coop"],.tabs,.dock,details,h1,script,input[type=file]').forEach(e=>e.remove());
+  [...c.children].forEach(e=>{if(e.tagName!=='SECTION')e.remove();});
   c.querySelectorAll('*').forEach(e=>{for(const a of [...e.attributes])if(a.name.startsWith('on'))e.removeAttribute(a.name);if(e.id)e.removeAttribute('id');});
   src.querySelectorAll('canvas').forEach((cv,i)=>{const t=c.querySelectorAll('canvas')[i];if(t){try{const im=document.createElement('img');im.src=cv.toDataURL('image/jpeg',.7);im.style.cssText=cv.style.cssText;im.width=cv.clientWidth||cv.width;t.replaceWith(im);}catch(e){t.remove();}}});
-  const h=c.innerHTML;if(h===net.hbK)return;net.hbK=h;netSend({t:'brief',html:h});}
+  const h=c.innerHTML,hs=JSON.stringify(save),key=h+hs+(net.noSpend?1:0)+ownArr().join('');if(key===net.hbK)return;net.hbK=key;netSend({t:'brief',html:h,hs:save,lock:!!net.noSpend});}
+function squadRows(f){return[0,1,2,3].filter(i=>!f||f(i)).map(i=>{const a=save.agents[i],c=CLASSES[i];
+    if(!a){const rc=recruitCost();return`<tr><td><b>${i+1} — vacant</b> <span style="color:#4de8ff">${c.cls}</span></td><td colspan=2><button class="${save.credits<rc?'no':''}" onclick="recruit(${i})">Recruit a ${c.cls.toLowerCase()} <span class=cr>${rc||'free'}</span></button> <small>${c.desc}</small></td></tr>`;}
+    const ws=Object.keys(WEAPONS).filter(k=>!WEAPONS[k].sig||a.owned.includes(k)).map(k=>{const w=WEAPONS[k],own=a.owned.includes(k);
+      return`<button title="${WDESC[k]}" class="${a.weapon===k?'on':own?'':save.credits<w.cost?'no':''}" onclick="buyW(${i},'${k}')">${w.name}${own?'':' <span class=cr>'+w.cost+'</span>'}</button>`;}).join('');
+    const ac=300*(a.armor+1);
+    const pk=a.pts>0?`<br><small style="color:#ffc857">${a.pts} perk point${a.pts>1?'s':''} to spend:</small> `+Object.keys(PERKS).map(k=>a.perks[k]<2?`<button onclick="perk(${i},'${k}')">${PERKS[k]}</button>`:'').join(''):'';
+    const have=Object.keys(PERKS).filter(k=>a.perks[k]).map(k=>PERKS[k]+(a.perks[k]>1?' x2':'')).join(', ');
+    return`<tr><td title="${c.desc}"><b>${i+1} ${a.name}</b> <span style="color:#4de8ff">${c.cls}</span> <button title="Rename this agent" onclick="ident(${i})">rename</button> ${ICOL.map((cc,n)=>`<span class="sw" title="Suit colour" onclick="ident(${i},null,${n})" style="background:${cc};border-color:${(a.col|0)===n?'#fff':'transparent'}"></span>`).join('')}<br><small>Level ${a.lvl}${a.lvl<6?' · '+a.xp+'/'+100*a.lvl+' xp':' · MAX'} · ${agentHp(a,i)} HP · ${(a.rec&&a.rec.c)||0} contracts · ${(a.rec&&a.rec.k)||0} kills${have?'<br>'+have:''}${specHTML(a,i)}<br><span style="color:#b388ff" title="${TRAITS[a.trait][1]}">${TRAITS[a.trait][0]}: ${TRAITS[a.trait][1]}</span>${[0,1,2,3].filter(j=>j!==i&&save.agents[j]&&(save.bonds[bondKey(i,j)]||0)>=3).map(j=>'<br><span style="color:#4de8ff">Paired with '+save.agents[j].name+'</span>').join('')}</small>${(a.inj||[]).map(k=>`<br><small style="color:#ff9f43">${INJ[k][0]}: ${INJ[k][1]}</small> <button class="${save.credits<healCost()?'no':''}" onclick="heal(${i},'${k}')">Clinic <span class=cr>${healCost()}</span></button>`).join('')}</td><td>${ws}${pk}<br><small>Mods (${(a.mods||[]).length}/${modSlots()}):</small> ${(a.mods||[]).map((k,n)=>`<button class="on" title="${WMODS[k][1]} — click to remove" onclick="unfit(${i},${n})">${WMODS[k][0]} ×</button>`).join('')}${(a.mods||[]).length<modSlots()?[...new Set(save.mods)].map(k=>`<button title="${WMODS[k][1]}" onclick="fitMod(${i},'${k}')">+ ${WMODS[k][0]}</button>`).join(''):''}${!save.mods.length&&!(a.mods||[]).length?'<small>none found yet</small>':''}</td><td>${a.armor<5?`<button class="${save.credits<ac?'no':''}" onclick="buyA(${i})">Armour +30 <span class=cr>${ac}</span></button>`:'Armour MAX'}</td></tr>`;}).join('');}
+const TABS=[['contract','CONTRACT'],['squad','SQUAD'],['base','SAFEHOUSE + MARKET'],['coop','CO-OP'],['more','MORE']];let tab='contract';
+function tabBar(){const dot=c=>` <span style="color:${c}">●</span>`,pts=save.agents.some(a=>a&&a.pts>0);
+  return'<div class="tabs">'+TABS.map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?'on':''}" onclick="setTab('${t[0]}')">${t[1]}${t[0]==='squad'&&pts?dot('#ffc857'):''}${t[0]==='coop'&&net.up?dot('#3ddc84'):''}${t[0]==='contract'&&save.raid?dot('#ff6b6b'):''}</button>`).join('')+'</div>';}
+function setTab(t){tab=t;const p=document.querySelector('#overlay .panel');if(!p)return;p.dataset.tab=t;p.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));p.scrollTop=0;if(state==='brief')showBrief();}
+// ----- agent identity, and guests kitting out the agents they command
+const ICOL=['#17485c','#8a2f5c','#2f6b3a','#7a5a18','#4a3a8a','#8a3a2a','#2a6f7a','#5c5c66'];
+function kitOn(){return net.role==='guest'&&net.up&&!net.mine&&!!net.hs;}
+function kit(f,...a){if(!kitOn())return false;netSend({t:'kit',f,a});return true;}
+function ident(i,name,col){const src=kitOn()?net.hs:save,a=src.agents[i];if(!a)return;
+  if(name==null&&col==null){name=prompt('New name for '+a.name+' (up to 10 letters or numbers)',a.name);if(name==null)return;}
+  if(kit('ident',i,name,col))return;
+  if(name!=null){name=String(name).replace(/[^A-Za-z0-9 \-]/g,'').trim().slice(0,10).toUpperCase();if(name)a.name=name;}
+  if(col!=null&&ICOL[col|0])a.col=col|0;persist();showBrief();}
+function kitExec(m,sl){const F={buyW,buyA,perk,fitMod,unfit,pickSpec,heal,ident};if(state!=='brief'||!F[m.f]||!Array.isArray(m.a)||m.a.length>3)return;const i=m.a[0]|0;if(ownArr()[i]!==sl||!save.agents[i])return;
+  if(m.f==='ident'&&m.a[1]==null&&m.a[2]==null)return;const before=JSON.stringify(save),cr=save.credits;F[m.f](i,m.a[1],m.a[2]);
+  if(net.noSpend&&save.credits<cr){save=JSON.parse(before);persist();showBrief();}}
+function kitHTML(){if(!net.hs)return'';const me=net.slot,o=ownArr(),my=save;let rows='';save=net.hs;try{rows=squadRows(i=>o[i]===me&&!!net.hs.agents[i]);}catch(e){console.error(e);}finally{save=my;}
+  return`<h2>YOUR AGENTS</h2><p><small>You kit out the agents you command: weapons, armour, perks, mods, name and colour. ${net.lock?'The host has locked spending, so anything that costs credits is refused.':'Purchases come out of the host\'s credits: <span class=cr>'+net.hs.credits+'</span>.'} Take a different agent on the CO-OP tab.</small></p><table>${rows||'<tr><td>You command no agents yet.</td></tr>'}</table><h2>THE WHOLE SQUAD <small>(host's view)</small></h2>`;}
+// ----- backup: carry a campaign to another browser or device
+let bkNote='';
+function backupHTML(){let prev=false;try{prev=!!localStorage.getItem('blackout_save_prev');}catch(e){}
+  return`<p><b>Back up or move this campaign:</b> <button onclick="saveOut()">Download save file</button> <button onclick="saveCode()">Copy save code</button> <button onclick="$('sfile').click()">Load a save file</button><input id="sfile" type="file" accept=".txt,.json" style="display:none" onchange="saveFile(this)"> <button onclick="saveIn(prompt('Paste the save code here'))">Enter a save code</button>${prev?' <button onclick="saveUndo()">Undo the last load</button>':''} <small>Progress lives in this browser only. A file or code carries it to another browser or device, or lets someone else host the same campaign.${bkNote?' <b style="color:#ffc857">'+bkNote+'</b>':''}</small></p>`;}
+function saveStr(){return'BPSAVE1:'+btoa(unescape(encodeURIComponent(JSON.stringify(save))));}
+function saveOut(){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([saveStr()],{type:'text/plain'}));a.href=u;a.download='blackout-save-contract'+save.turn+'.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);bkNote='Save file downloaded.';showBrief();}
+function saveCode(){const s=saveStr(),done=ok=>{bkNote=ok?'Save code copied ('+Math.round(s.length/1024)+' KB). Paste it into a message or a note.':'Could not copy here; use Download save file instead.';showBrief();};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>done(1),()=>done(0));else done(0);}
+function saveParse(t){let v=null;try{t=String(t).trim();if(t.startsWith('BPSAVE1:'))t=decodeURIComponent(escape(atob(t.slice(8).replace(/\s+/g,''))));v=JSON.parse(t);}catch(e){}
+  return v&&v.v===3&&Array.isArray(v.city)&&v.city.length===12&&Array.isArray(v.agents)&&v.agents.length===4&&v.base&&v.rival&&DIFF[v.diff]&&typeof v.credits==='number'?v:null;}
+function saveIn(t,yes){if(t==null)return;const v=saveParse(t);if(!v){bkNote='That is not a valid save.';showBrief();return;}
+  if(realSave||(net.role==='guest'&&net.up)){bkNote='Leave the co-op room first.';showBrief();return;}
+  if(!yes&&!confirm('Replace this browser\'s campaign (contract '+save.turn+') with the loaded one (contract '+v.turn+')?'))return;
+  try{localStorage.setItem('blackout_save_prev',JSON.stringify(save));localStorage.removeItem(MIDK);}catch(e){}save=v;pending=null;selD=-1;persist();bkNote='Campaign loaded. The one it replaced is kept: Undo the last load brings it back.';showBrief();}
+function saveFile(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>saveIn(String(r.result));r.readAsText(f);}
+function saveUndo(){let v=null;try{v=saveParse(localStorage.getItem('blackout_save_prev'));}catch(e){}if(!v||realSave)return;try{localStorage.setItem('blackout_save_prev',JSON.stringify(save));}catch(e){}save=v;pending=null;selD=-1;persist();bkNote='Swapped back to the other campaign.';showBrief();}
+// ----- how do I…? a searchable guide that also shows what you have not tried
+let used={},guideP=false;try{used=JSON.parse(localStorage.getItem('blackout_used'))||{};}catch(e){}
+function useK(k){if(used[k])return;used[k]=1;try{localStorage.setItem('blackout_used',JSON.stringify(used));}catch(e){}}
+const GUIDE=[
+ ['Select and move agents','Click an agent or drag a box to select. <kbd>1</kbd>–<kbd>4</kbd> pick one agent, <kbd>F</kbd> picks the whole squad. Click the ground to move, click a hostile to focus fire on it.','f'],
+ ['Use high ground','Select agents and press <kbd>;</kbd>: each walks to the nearest free spot you have already seen and climbs up. Or click a yellow HIGH GROUND marker, a roof deck or an upstairs room to send them there. Up high: +3 range, shots ignore cover, and enemies below are 15% less likely to hit.',';'],
+ ['Go upstairs in a building','Some walk-in buildings have a raised upstairs room. Go in through the street door, cross the ground-floor room and walk through the inner doorway with the steps. Upstairs counts as high ground and has windows over the street; stand right at a window to shoot out of it.',null],
+ ['Use ladders','You never climb by hand. Order an agent onto a high-ground tile and they use the ladder on the way.',null],
+ ['Use doors and windows','Walk at a door and it opens; it hides the room until then. Anyone standing right beside a window can see and shoot through it.',null],
+ ['Chain several orders','Hold <kbd>Shift</kbd> while clicking or pressing an action key to queue it. <kbd>Enter</kbd> starts the queue, <kbd>Backspace</kbd> clears it.','enter'],
+ ['Make everyone go at the same moment','Press <kbd>\'</kbd> for plan mode: every order is held and stacked. Press <kbd>\'</kbd> again (or <kbd>Enter</kbd>) and all agents start together.',"'"],
+ ['Destroy a substation or generator','Click it so the squad shoots it, or throw a grenade at it. A destroyed substation gives 60 seconds of blackout. The hacker can instead override it with <kbd>Q</kbd> for 30 seconds without the noise.',null],
+ ['What is Override?','<kbd>Q</kbd> with the cursor on a machine: the squad takes over a turret, bot, camera, substation or courier car for a while. The hacker reaches 11 tiles and recharges faster. An overridden camera shows you what it sees.','q'],
+ ['What is Overdrive?','Kills and silent takedowns charge the Overdrive meter. At 100% press <kbd>U</kbd> for a short burst where the whole squad fights far better.','u'],
+ ['Agent abilities','<kbd>Z</kbd> Breacher: Bulwark shield. <kbd>X</kbd> Ghost: Cloak, then a focus-fire order makes a silent 4x ambush shot. <kbd>C</kbd> Hacker: EMP pulse that stuns machines. <kbd>V</kbd> Medic: revive a downed agent within 5 tiles, or heal the squad. You can also click them on the agent cards.','z'],
+ ['Throw grenades','<kbd>G</kbd> throws at the cursor. <kbd>0</kbd> switches type (frag, flash and the others). Grenades are topped up to 4 for free at every deploy.','g'],
+ ['Heal and revive','<kbd>H</kbd> uses a medkit on the selected agents. The medic heals nearby agents slowly and revives with <kbd>V</kbd>.','h'],
+ ['Stims','<kbd>R</kbd> injects the selected agents: faster and more accurate for a while, then a 6 second crash. A second dose too soon costs 25 HP.','r'],
+ ['Stay quiet: hold fire and takedowns','<kbd>J</kbd> holds fire. With fire held, click an unaware soldier and the agent walks up behind them for a silent takedown. Hostiles only see inside the cone drawn in front of them.','j'],
+ ['Hide a body','<kbd>B</kbd> picks up the nearest body, <kbd>B</kbd> again drops it. Dropped indoors, behind a crate or beside a parked car it is stashed for good.','b'],
+ ['Witnesses','A frightened civilian who can see your agents may stop and phone it in: you get a countdown over their head. Move any agent next to them, sway them with <kbd>Y</kbd>, or cut the power, and the call ends. If it finishes, heat jumps and guards head for the spot.',null],
+ ['Sway people to your side','<kbd>Y</kbd> turns nearby civilians and unaware or badly hurt guards for a while.','y'],
+ ['Overwatch','<kbd>I</kbd>: the selected agents hold position and take a free shot at the first hostile that walks into view.','i'],
+ ['Crouch','<kbd>]</kbd> toggles crouch: more accurate and harder to hit, but slower.',']'],
+ ['Formations','<kbd>[</kbd> cycles box, line abreast and column for group moves.','['],
+ ['Sentry turrets, drones and other gadgets','Unlock them with blueprints on the SQUAD tab, buy charges, then in a contract press <kbd>5</kbd> turret, <kbd>6</kbd> smoke, <kbd>7</kbd> breaching charge, <kbd>8</kbd> decoy, <kbd>9</kbd> hunter drone.','5'],
+ ['Vehicles','Click a vehicle or press <kbd>E</kbd> to board or get out. Parked cars are cover; moving ones run people down.','e'],
+ ['Pause, slow-motion and speed','<kbd>P</kbd> tactical pause (orders still work). <kbd>T</kbd> slow-motion. <kbd>-</kbd> and <kbd>=</kbd> change game speed, <kbd>O</kbd> is 2x, <kbd>K</kbd> auto-pauses on contact.','p'],
+ ['Turn and move the view','<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> pan, mouse wheel zooms, hold <kbd>,</kbd> or <kbd>.</kbd> to turn the view, <kbd>Space</kbd> centres on the squad.',','],
+ ['Heat','Gunfire, grenades, found bodies and witnesses raise heat. Each level sends more: patrols, then armour, then a gunship. A passing mag-train, a storm or a blackout muffles it. Finishing at QUIET pays a bonus.',null],
+ ['Extraction','When the objective is done, get every surviving agent to the green zone. From threat 2 the pickup takes a while to land, so hold the zone until the countdown ends.',null],
+ ['Plan the approach','On the CONTRACT tab, under the briefing: choose the entry corner, night or daylight, and one paid preparation.',null],
+ ['Rename an agent or change their colour','SQUAD tab: the rename button and the colour squares next to the agent\'s name. In co-op each player can do this for the agents they command.',null],
+ ['Back up or move my campaign','MORE tab: Download save file or Copy save code, then Load or Enter it in the other browser. Progress is stored only in the browser you play in.',null],
+ ['Play co-op','CO-OP tab: one player opens a quick room and shares the code or invite link; the others join. Guests see the host\'s city screen and kit out their own agents on the SQUAD tab. <kbd>/</kbd> pings the map, <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd> are quick calls, hold <kbd>\\</kbd> to talk once voice chat is on.','/']];
+const guideOpen=()=>{const el=$('guide');return!!el&&el.style.display==='flex';};
+function guide(on){let el=$('guide');if(!el){el=document.createElement('div');el.id='guide';document.body.appendChild(el);el.addEventListener('pointerdown',e=>{if(e.target===el)guide(0);});}
+  if(!on){el.style.display='none';if(guideP){paused=false;guideP=false;}return;}
+  el.style.display='flex';if(state==='play'&&G&&!G.done&&!paused&&net.role!=='guest'&&!mut('nopause')){paused=true;guideP=true;}
+  el.innerHTML=`<div class="panel" style="width:min(760px,94vw);max-height:88vh"><h2 style="margin-top:0">HOW DO I…? <button style="float:right" onclick="guide(0)">close (Esc)</button></h2><input id="gq" placeholder="type what you want to do: high ground, grenade, pause…" oninput="guideList(this.value)" style="width:100%;box-sizing:border-box;background:#0c1a24;color:#ffc857;border:1px solid #1d5f73;font:bold 14px Consolas,monospace;padding:7px"><div id="gl"></div></div>`;
+  guideList('');setTimeout(()=>{const q=$('gq');if(q&&!touchUI)q.focus();},30);}
+function guideList(q){const ws=String(q).toLowerCase().split(/\s+/).filter(Boolean),L=GUIDE.filter(g=>ws.every(w=>(g[0]+' '+g[1]).toLowerCase().includes(w))),nw=g=>g[2]&&!used[g[2]];
+  $('gl').innerHTML=L.length?L.map(g=>`<p style="border-left:3px solid ${nw(g)?'#ffc857':'#1d5f73'};padding:2px 10px;margin:9px 0;line-height:1.55"><b style="color:#7df9ff">${g[0]}</b>${nw(g)?' <small style="color:#ffc857">NOT TRIED YET</small>':''}<br>${g[1]}</p>`).join(''):'<p>Nothing matches. Try one word, such as “grenade” or “door”.</p>';}
+// ----- street life: crowds, a witness who phones it in, the mag-train overhead
+function streetSetup(curfew){G.trl=G.xs[Math.floor(G.xs.length/2)]+1;G.trn=null;G.trT=25+R()*30;if(curfew||G.tut!=null)return;
+  for(let n=0,tr=0;n<2&&tr<60;tr++){const p=farSpot(G.start,8),x=Math.floor(p.x),y=Math.floor(p.y),c=G.grid[y][x];if(c.t!==2||c.in||c.hi)continue;n++;
+    for(let k=0;k<6;k++){const a=R()*6.28,q=nearWalk(Math.floor(x+Math.cos(a)*1.6),Math.floor(y+Math.sin(a)*1.6));if(!q||G.grid[q[1]][q[0]].in)continue;
+      G.units.push(mkUnit({team:2,kind:'civ',crowd:true,x:q[0]+.5,y:q[1]+.5,hp:20,maxhp:20,speed:1.4,w:null,home:{x:x+.5,y:y+.5},col:`hsl(${ri(0,360)},22%,${ri(42,64)}%)`}));}}}
+function streetTick(dt){if(!G||G.trl==null||net.role==='guest')return;
+  if(G.trn==null){G.trT-=dt;if(G.trT<=0){G.trn=-12;G.trD=R()<.5?1:-1;if(!G.trSaid&&G.tut==null){G.trSaid=1;say('Mag-train overhead: while it passes, its noise covers your gunfire.');}}}
+  else{G.trn+=dt*15;if(G.trn>N+12){G.trn=null;G.trT=40+R()*35;}}}
+function witness(u,dt){
+  if(u.call>0){u.path=[];const near=G.units.some(a=>a.team===0&&!a.dead&&human(a)&&Math.hypot(a.x-u.x,a.y-u.y)<1.8);
+    if(near||G.dark>0||u.team!==2){u.call=0;u.called=true;u.panic=6;floatT(u.x,u.y,'HUNG UP','#3ddc84');return true;}
+    const b=Math.ceil(u.call);u.call-=dt;if(Math.ceil(u.call)!==b&&u.call>0)floatT(u.x,u.y,'CALLING '+Math.ceil(u.call),'#ff9f43');
+    if(u.call<=0){u.called=true;heat(10);alertAround({x:u.x,y:u.y},12);sfx('alarm');say('A witness phoned it in. Guards are heading for the spot.');}return true;}
+  if(u.panic>0&&!u.called&&!u.static&&!u.passive&&u.team===2&&G.tut==null&&!(G.dark>0)&&R()<dt*.1&&!G.units.some(v=>v.call>0)){
+    const a=G.units.find(v=>v.kind==='agent'&&!v.dead&&!(v.cloak>0)&&Math.hypot(v.x-u.x,v.y-u.y)<9&&los(u.x,u.y,v.x,v.y));
+    if(a){u.call=6;u.path=[];floatT(u.x,u.y,'CALLING 6','#ff9f43');if(!G.witSaid){G.witSaid=1;say('A witness is phoning it in. Get an agent next to them, sway them, or cut the power.');}return true;}}
+  return false;}
+function drawTrain(){if(G.trl==null)return;const X=G.trl+.5,Z=112,[ax,ay]=iso(X,-3),[bx,by]=iso(X,N+3);
+  ctx.strokeStyle='rgba(20,26,38,.95)';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(ax,ay-Z);ctx.lineTo(bx,by-Z);ctx.stroke();ctx.strokeStyle='rgba(77,232,255,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(ax,ay-Z-3);ctx.lineTo(bx,by-Z-3);ctx.stroke();
+  if(G.trn==null)return;const d=G.trD||1,pos=d>0?G.trn:N-G.trn;
+  for(let k=0;k<6;k++){const y0=pos-d*k*2.1,y1=y0-d*1.8,[x0,z0]=iso(X,y0),[x1,z1]=iso(X,y1);
+    ctx.strokeStyle='#1b2333';ctx.lineWidth=13;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x0,z0-Z-9);ctx.lineTo(x1,z1-Z-9);ctx.stroke();
+    ctx.strokeStyle=k?'rgba(255,224,138,.9)':'rgba(125,249,255,.95)';ctx.lineWidth=3;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x0,z0-Z-11);ctx.lineTo(x1,z1-Z-11);ctx.stroke();ctx.setLineDash([]);}
+  ctx.lineCap='butt';}
+function drawStair(p){const i=p.x|0,j=p.y|0,P=[iso(i,j),iso(i+1,j),iso(i+1,j+1),iso(i,j+1)],cx=(P[0][0]+P[2][0])/2,cy=(P[0][1]+P[2][1])/2;
+  for(let k=0;k<3;k++){const f=1-k*.28,h=3+k*3;ctx.fillStyle=['#39445a','#465370','#566585'][k];poly(cx+(P[0][0]-cx)*f,cy+(P[0][1]-cy)*f-h,cx+(P[1][0]-cx)*f,cy+(P[1][1]-cy)*f-h,cx+(P[2][0]-cx)*f,cy+(P[2][1]-cy)*f-h,cx+(P[3][0]-cx)*f,cy+(P[3][1]-cy)*f-h);}
+  ctx.strokeStyle='rgba(255,200,87,.8)';ctx.lineWidth=1;ctx.strokeRect(cx-3,cy-12,6,3);}
 function pickD(i){if(canHit(i)){selD=i;showBrief();}}
 function setDiff(k){save.diff=k;persist();showBrief();}
-function buyW(i,k){const a=save.agents[i],w=WEAPONS[k];if(!a)return;if(!a.owned.includes(k)){if(save.credits<w.cost)return;save.credits-=w.cost;a.owned.push(k);}a.weapon=k;persist();showBrief();}
-function buyA(i){const a=save.agents[i];if(!a)return;const c=300*(a.armor+1);if(save.credits<c||a.armor>=5)return;save.credits-=c;a.armor++;persist();showBrief();}
+function buyW(i,k){if(kit('buyW',i,k))return;const a=save.agents[i],w=WEAPONS[k];if(!a)return;if(!a.owned.includes(k)){if(save.credits<w.cost)return;save.credits-=w.cost;a.owned.push(k);}a.weapon=k;persist();showBrief();}
+function buyA(i){if(kit('buyA',i))return;const a=save.agents[i];if(!a)return;const c=300*(a.armor+1);if(save.credits<c||a.armor>=5)return;save.credits-=c;a.armor++;persist();showBrief();}
 function buyS(k,c){if(save.credits<c)return;save.credits-=c;save[k]++;persist();showBrief();}
 function specHTML(a,i){const sx=SPECS[i].find(q=>q[0]===a.spec);return sx?`<br><span style="color:#3ddc84">${sx[1]}: ${sx[2]}</span>`:a.lvl>=3?'<br><small style="color:#ffc857">Choose a specialisation (permanent):</small> '+SPECS[i].map(q=>`<button title="${q[2]}" onclick="pickSpec(${i},'${q[0]}')">${q[1]}</button>`).join(''):'<br><small>Specialisation unlocks at level 3</small>';}
-function perk(i,k){const a=save.agents[i];if(!a||a.pts<1||a.perks[k]>=2)return;a.pts--;a.perks[k]++;persist();showBrief();}
+function perk(i,k){if(kit('perk',i,k))return;const a=save.agents[i];if(!a||a.pts<1||a.perks[k]>=2)return;a.pts--;a.perks[k]++;persist();showBrief();}
 function recruit(i){if(save.agents[i])return;const c=recruitCost();if(save.credits<c)return;save.credits-=c;
   const used=save.agents.filter(a=>a).map(a=>a.name),pool=CALLS.filter(n=>!used.includes(n));{const a=newAgent(pick(pool));a.lvl=1+save.base.barracks;a.pts=save.base.barracks;save.agents[i]=a;for(let j=0;j<4;j++)delete save.bonds[bondKey(i,j)];}persist();showBrief();}
 function newCity(){save.tier++;save.broken=[];save.ended=false;save.ops=genOps();save.city=genCity(save.tier);selD=-1;persist();showBrief();}
@@ -2109,6 +2241,7 @@ function netPick(i,sl){if(net.role==='guest'){netSend({t:'pick',i});return;}if(n
 function setVs(v){if(net.role!=='host')return;net.vs=v;hostRoster();netUI();}
 function pickHTML(){const host=net.role==='host',me=mySlot(),o=ownArr(),nm=i=>host?(save.agents[i]?save.agents[i].name+' '+CLASSES[i].cls:null):(net.ag||[])[i];
   let h='<p><b>Who commands whom</b> <small>(anyone can take an agent before the host deploys; the previous commander gets one of yours back)</small><br>'+[0,1,2,3].map(i=>{const n=nm(i);if(!n)return'';const q=o[i];return`<span style="display:inline-block;border:1px solid ${PCOL[q]};border-left-width:4px;padding:3px 7px;margin:2px"><b>${i+1} ${n}</b> · <span style="color:${PCOL[q]}">P${q+1}${q===me?' (you)':''}</span>${q!==me&&!(net.vs&&net.vs===me)?` <button onclick="netPick(${i},0)">Take</button>`:''}</span>`;}).join('')+'</p>';
+  if(host)h+=`<p><button class="${net.noSpend?'on':''}" onclick="net.noSpend=!net.noSpend;netUI()">Lock guest spending</button> <small>Guests kit out the agents they command on their SQUAD tab, using your credits unless this is on.</small></p>`;
   if(host)h+=`<p><b>Mode:</b> <button class="${!net.vs?'on':''}" onclick="setVs(0)">Co-op</button>`+net.peers.map((q,k)=>`<button class="${net.vs===k+1?'on':''}" onclick="setVs(${k+1})">Versus: P${k+2} runs the district</button>`).join('')+' <small>In versus that player commands no agents. They get a budget to drop reinforcements and send guards where they like.</small></p>';
   else if(net.vs)h+=`<p style="color:#ff6b6b">${net.vs===me?'<b>VERSUS: you run the district.</b> Keys 1 guard (20), 2 heavy (45), 3 sniper (40), 4 rocketeer (55) drop a unit at your cursor, at least 9 tiles from any agent. Click the ground to send every guard within 14 tiles there (10). Budget starts at 60 and grows by 3 a second.':'Versus: player '+(net.vs+1)+' runs the district against you.'}</p>`;
   return h;}
@@ -2176,10 +2309,10 @@ function hostRoster(){net.up=net.peers.length>0;net.np=net.peers.length+1;if((ne
 function hostWire(q,dc){q.dc=dc;q.pc.onconnectionstatechange=()=>{if(q.pc.connectionState==='failed'||q.pc.connectionState==='closed')dc.onclose();};
   dc.onopen=()=>{q.up=true;q.seen=Date.now();if(net.pend===q){net.pend=null;net.code='';}net.peers.push(q);hostRoster();net.note='';net.hbK='';netUI();if(state==='play'&&G&&!G.done)netInit(q);};
   dc.onclose=()=>{const i=net.peers.indexOf(q);if(i<0)return;net.peers.splice(i,1);hostRoster();net.note='A player disconnected.';if(G&&state==='play')say('A player disconnected.');netUI();};
-  dc.onmessage=e=>{q.seen=Date.now();try{const m=unchunk(e.data),sl=net.peers.indexOf(q)+1;if(m&&m.t==='c'&&sl)netExec(m.m,sl);else if(m&&m.t==='pick'&&sl)netPick(m.i|0,sl);}catch(err){console.error('net',err);}};}
+  dc.onmessage=e=>{q.seen=Date.now();try{const m=unchunk(e.data),sl=net.peers.indexOf(q)+1;if(m&&m.t==='c'&&sl)netExec(m.m,sl);else if(m&&m.t==='pick'&&sl)netPick(m.i|0,sl);else if(m&&m.t==='kit'&&sl)kitExec(m,sl);}catch(err){console.error('net',err);}};}
 function netWire(dc){net.dc=dc;dc.onopen=()=>{net.up=true;net.seen=Date.now();net.note='';netUI();};
   dc.onclose=()=>{if(net.dc!==dc)return;net.dc=null;net.up=false;net.role=null;net.code='';{const again=lastRoom&&rejoinN<3;guestOut(again?'Connection lost. Rejoining room '+lastRoom+'…':'The host disconnected.');if(again){rejoinN++;const r=lastRoom;setTimeout(()=>{if(!net.role&&lastRoom===r)roomJoin(r,true);},2500);}}};
-  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='brief'){net.hb=String(m.html||'');if(state==='brief')showBrief();}else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];net.vp=m.vp||[];vcSync();rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
+  dc.onmessage=e=>{net.seen=Date.now();try{const m=unchunk(e.data);if(!m)return;if(m.t==='init')guestIn(m);else if(m.t==='s')snapIn(m);else if(m.t==='end')guestEnd(m.html,m);else if(m.t==='brief'){net.hb=String(m.html||'');net.hs=m.hs||null;net.lock=!!m.lock;if(state==='brief')showBrief();}else if(m.t==='you'){net.slot=m.slot;net.np=m.np;net.own=m.own||null;net.vs=m.vs||0;net.ag=m.ag||[];net.vp=m.vp||[];vcSync();rejoinN=0;if(G&&state==='play'){for(const u of G.units)if(u.kind==='agent')u.sel=ownIdx(u.idx,net.slot);}netUI();}}catch(err){console.error('net',err);}};}
 // small pieces: the room service refuses any single message over about 16 KB
 function dcSend(dc,s){const C=9000;try{if(s.length<C){dc.send(s);return;}const id=(Math.random()*1e9|0).toString(36),n=Math.ceil(s.length/C);for(let i=0;i<n;i++)dc.send('#'+id+':'+i+':'+n+':'+s.substr(i*C,C));}catch(e){}}
 function netSend(o,peer){if(!net.role)return;const s=JSON.stringify(o);if(net.role==='host'){for(const q of peer?[peer]:net.peers)if(q.up)dcSend(q.dc,s);}else if(net.up)dcSend(net.dc,s);}
@@ -2212,7 +2345,7 @@ function netTick(dt){if(net.role!=='host'||!net.up||!G)return;net.t+=dt;if(net.t
   for(const u of G.units){if(!net.known.has(u.nid)||u.kind==='agent'){net.known.add(u.nid);U.push({f:serN(u,true)});continue;}
     if(u.static&&u.passive&&u.kind!=='cam'&&net.last.get(u.nid)===u.hp)continue;net.last.set(u.nid,u.hp);
     const e={n:u.nid,x:r2(u.x),y:r2(u.y),v:DK.map(k=>r2(u[k])),p:u.path&&u.path.length?1:0};if(u.inCar)e.ic=u.inCar.nid;if(u.lock)e.lk=u.lock.nid;if(u.held)e.hd=u.held.nid;if(u.pass&&u.pass.length)e.ps=u.pass.map(p=>p.nid);U.push(e);}
-  const g={};for(const k of['time','heat','heatLv','dark','phase','timer','prog','msg','msgT','alarm','hackCd','od','odT','bolt','rain','type','side','vsB','vsNote','vsNT','intelT','noPanel','sync','lz','lzOn','truce'])g[k]=r2(G[k]);
+  const g={};for(const k of['time','heat','heatLv','dark','phase','timer','prog','msg','msgT','alarm','hackCd','od','odT','bolt','rain','type','side','vsB','vsNote','vsNT','intelT','noPanel','sync','lz','lzOn','truce','trn','trD'])g[k]=r2(G[k]);
   const m={t:'s',ids:G.units.map(u=>u.nid),U,g,drops:G.drops,nades:G.nades,rockets:G.rockets,smokes:G.smokes,fires:G.fires||[],downed:G.downed,chat:G.chat,floats:G.floats||[],ev:net.ev,paused,slow,sup:[save.grenades,save.medkits,save.stims,save.gad,save.credits]};
   if(net.slowT>=1){net.slowT=0;m.sl={corpses:G.corpses,wrecks:G.wrecks,scorch:G.scorch,darkS:G.darkS,cas:(G.cas||[]).slice(-150),pools:G.pools||[]};}
   net.ev=[];netSend(m);}
@@ -2244,7 +2377,7 @@ function guestTick(dt){if(vsMe()&&G.seen&&!G.seenAll){G.seen.fill(1);G.seenAll=1
   if(G.lights){for(const l of G.lights)l.life-=dt;G.lights=G.lights.filter(l=>l.life>0);}for(const n of G.nades)n.t+=dt*spd;}
 function guestBack(){if(realSave){save=realSave;realSave=null;}}
 function guestEnd(html,m){guestBack();let got='Your own campaign is untouched.';if(m&&(m.share||m.mod)){save.credits+=m.share||0;if(m.mod)save.mods.push(m.mod);persist();got='Your cut, paid into your own campaign: +'+(m.share||0)+' cr'+(m.mod?' and a weapon mod ('+WMODS[m.mod][0].toLowerCase()+') for your armoury.':'.');}state='result';$('hud').style.display='none';const o=$('overlay');o.style.display='flex';o.innerHTML=html.replace(/<button onclick="initAudio\(\);daily\(\)">Try again<\/button>/,'')+'';const p=o.querySelector('.panel');if(p)p.insertAdjacentHTML('afterbegin','<p style="color:#4de8ff">Co-op result from the host\'s campaign. '+got+'</p>');}
-function guestOut(msg){guestBack();net.hb='';net.mine=0;net.note=msg;G=null;showBrief();}
+function guestOut(msg){guestBack();net.hb='';net.hs=null;net.mine=0;net.note=msg;G=null;showBrief();}
 function netHTML(){const ta='width:100%;box-sizing:border-box;height:54px;background:#0c1a24;color:#bfe;border:1px solid #1d5f73;font:11px Consolas,monospace;padding:4px';let h='<h2>CO-OP · UP TO FOUR PLAYERS OVER THE INTERNET</h2>';
   const offer=`<p>1. Send this code to the ${net.peers.length?'next':'other'} player (each player needs their own code):<br><textarea readonly onclick="this.select()" style="${ta}">${net.code}</textarea><br>2. Paste the reply code they send back:<br><textarea id="ncode" style="${ta}"></textarea><br><button onclick="netAccept($('ncode').value)">Connect</button> <button onclick="netCancel()">Cancel</button></p>`;
   const rm=net.room?`<p>Room code: <b style="font-size:20px;letter-spacing:4px;color:#ffc857">${net.room}</b> <small>Tell the others to type this under Join room. Up to three can join.</small></p>`:'';
@@ -2311,6 +2444,7 @@ function drawPlat(p){const i=Math.floor(p.x),j=Math.floor(p.y),h=12,P=[iso(i,j),
   for(let k=0;k<4;k++){if(!FV[k])continue;const a=P[(k+1)&3],b=P[k];ctx.fillStyle=FL[k]>0?'#232a38':'#1a1f2a';poly(a[0],a[1],b[0],b[1],b[0],b[1]-h,a[0],a[1]-h);}
   ctx.fillStyle='#2e3748';poly(P[0][0],P[0][1]-h,P[1][0],P[1][1]-h,P[2][0],P[2][1]-h,P[3][0],P[3][1]-h);
   ctx.strokeStyle='rgba(255,200,87,.7)';ctx.lineWidth=1.2;ctx.beginPath();for(let k=0;k<4;k++){if(!FV[k])continue;ctx.moveTo(P[k][0],P[k][1]-h);ctx.lineTo(P[(k+1)&3][0],P[(k+1)&3][1]-h);}ctx.stroke();
+  if(p.up)return;
   // ladder on the corner nearest the viewer
   let f=P[0];for(const q of P)if(q[1]>f[1])f=q;const sx=f[0],sy=f[1];
   ctx.strokeStyle='#8c93a3';ctx.lineWidth=1;ctx.beginPath();for(const o of[-5,5]){ctx.moveTo(sx+o,sy+1);ctx.lineTo(sx+o,sy+1-h);}for(let k=0;k<3;k++){ctx.moveTo(sx-5,sy-2-k*4);ctx.lineTo(sx+5,sy-2-k*4);}ctx.stroke();}
@@ -2341,8 +2475,8 @@ function marketHTML(){const m=market();return'<p>'+m.items.map((it,i)=>{const d=
 
 /* ---------- safehouse and mods ---------- */
 const modSlots=()=>save.base.workshop>=1?2:1;
-function fitMod(i,k){const a=save.agents[i],n=save.mods.indexOf(k);if(!a||n<0||(a.mods||[]).length>=modSlots())return;save.mods.splice(n,1);(a.mods=a.mods||[]).push(k);persist();showBrief();}
-function unfit(i,n){const a=save.agents[i];if(!a||!a.mods||!a.mods[n])return;save.mods.push(a.mods.splice(n,1)[0]);persist();showBrief();}
+function fitMod(i,k){if(kit('fitMod',i,k))return;const a=save.agents[i],n=save.mods.indexOf(k);if(!a||n<0||(a.mods||[]).length>=modSlots())return;save.mods.splice(n,1);(a.mods=a.mods||[]).push(k);persist();showBrief();}
+function unfit(i,n){if(kit('unfit',i,n))return;const a=save.agents[i];if(!a||!a.mods||!a.mods[n])return;save.mods.push(a.mods.splice(n,1)[0]);persist();showBrief();}
 function upBase(k){const l=save.base[k],c=[600,1300][l];if(l>=2||save.credits<c)return;save.credits-=c;save.base[k]++;persist();showBrief();}
 function baseHTML(){const ic={clinic:'<path d="M26 12h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="C"/>',workshop:'<circle cx="30" cy="24" r="10" fill="none" stroke="C" stroke-width="4" stroke-dasharray="5 3"/><circle cx="30" cy="24" r="3" fill="C"/>',
     barracks:'<rect x="12" y="26" width="36" height="5" fill="C"/><rect x="12" y="14" width="36" height="5" fill="C"/><rect x="11" y="10" width="3" height="26" fill="C"/><rect x="46" y="10" width="3" height="26" fill="C"/>',
@@ -2492,7 +2626,7 @@ showTitle();requestAnimationFrame(frame);
 // keep the menu where it was scrolled to when a click redraws the same screen
 (function(){const o=document.getElementById('overlay');let key='',st=0;
   o.addEventListener('scroll',e=>{const c=e.target.classList;if(c&&(c.contains('panel')||c.contains('tpanel')))st=e.target.scrollTop;},true);
-  new MutationObserver(()=>{const p=o.querySelector('.panel,.tpanel');if(!p)return;const h=p.querySelector('h1');const k=p.className+'|'+(h?h.textContent:'');
+  new MutationObserver(()=>{const p=o.querySelector('.panel,.tpanel');if(!p)return;const h=p.querySelector('h1');const k=p.className+'|'+(h?h.textContent:'')+'|'+(p.dataset.tab||'');
     if(k===key)p.scrollTop=st;else{key=k;st=0;}}).observe(o,{childList:true});})();
 </script>
 </body>
